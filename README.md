@@ -183,8 +183,9 @@ Run on x86-64 Linux, Python 3.13, numpy 2.5.3:
 | 100,000 + 20,000 fuzzed cases against the compiled C++ | All match; every successful point-to-point loss is bit-exact |
 | NTIA's published `p2p.csv` and `area.csv` | Within half the last printed digit |
 | ITU-R climate and N₀ at 309 points | Climate exact; N₀ within 3.3 × 10⁻¹⁰ N-units |
+| Three-way, all 2,821 successful reference cases | Python vs. C++ 0 dB; Python vs. MATLAB and C++ vs. MATLAB 1.8 × 10⁻¹² dB; MATLAB errors on exactly the 177 C++ error cases |
 
-To rerun: `bash tests/oracle/build.sh ../ntia_itm && pytest -m "not online and not matlab"`.
+To rerun: `bash tests/oracle/build.sh ../ntia_itm && pytest -m "not online"`.
 The full fuzz is `pytest -m slow`.
 
 ## Build it with Claude
@@ -209,11 +210,11 @@ rest of the package by pointing Claude at this repository.
 | Stage | What it builds | Status | Commit |
 | --- | --- | --- | --- |
 | S0 | Scaffold, reference data, C++ oracle, failing tests | Done: oracle reproduces all 4 reference files exactly | `099eb20` |
-| S0b | MATLAB exports (run by Nick, needs MATLAB R2025b) | Not started; also needs the five fidelity links | |
+| S0b | MATLAB exports (run on Nick's Mac, MATLAB R2025b, matlab_itm `a59880a`) | Done except the five fidelity links, which still need coordinates | `S0B_COMMIT` |
 | S1 | Point-to-point core | Done: 855/855 | `17960ef` |
 | S2 | Area mode | Done: 2,143/2,143 | `cfead84` |
 | S3 | Fuzz against the C++ | Done: 120,000/120,000 | `2247399` |
-| S4 | Vectorized reliability and confidence | Built; Python checks pass; MATLAB check waits for S0b | `17960ef` |
+| S4 | Vectorized reliability and confidence | Done: matches the scalar port and MATLAB (1,050 grid points) | `S0B_COMMIT` |
 | S5 | Radio climate and N₀ lookups | Done: 309/309 | `593326c` |
 | S6 | Geodesic profile and terrain | Not started | |
 | S7 | Automatic path loss | Not started | |

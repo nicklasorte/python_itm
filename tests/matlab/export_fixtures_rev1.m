@@ -26,9 +26,20 @@ if ~isfolder(mat_dir), mkdir(mat_dir); end
 
 itm_dir = fileparts(which('itm_p2p_rev1'));
 assert(~isempty(itm_dir), 'Add matlab_itm to the MATLAB path first.');
-[st, commit] = system(sprintf('git -C "%s" rev-parse --short=7 HEAD', itm_dir));
-commit = strtrim(commit);
-if st ~= 0, commit = 'unknown'; end
+% Commit without system(), which hung MATLAB on the Mac: a COMMIT file
+% beside the code (written when matlab_itm is copied without .git), else
+% MATLAB's own gitrepo.
+commit = 'unknown';
+if isfile(fullfile(itm_dir, 'COMMIT'))
+    commit = strtrim(fileread(fullfile(itm_dir, 'COMMIT')));
+else
+    try
+        r = gitrepo(itm_dir);
+        commit = char(r.LastCommit.ID);
+        commit = commit(1:7);
+    catch
+    end
+end
 header = sprintf('# matlab_itm=%s release=%s', commit, version('-release'));
 if ~strcmp(commit, 'a59880a')
     warning('export:commit', 'matlab_itm is at %s, not the pinned a59880a.', commit);

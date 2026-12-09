@@ -110,7 +110,7 @@ same inputs. Each pair is checked directly, not only through the third.
 
 | Comparison | Inputs | Tolerance | Where it's checked |
 | --- | --- | --- | --- |
-| C++ vs. MATLAB | 740 + 74 + 41 point-to-point and 2,143 area reference cases | Claimed 4 × 10⁻¹³ dB on the 740 random cases (matlab_itm `README.md`:10); asserted 1 × 10⁻⁹ dB on all cases (`tests/test_itm_p2p_rev1.m`, `tests/test_itm_area_rev1.m`:42). S0b measures the actual largest difference on all cases (RT-07). | matlab_itm tests on Nick's Mac; S0b |
+| C++ vs. MATLAB | 740 + 74 + 41 point-to-point and 2,143 area reference cases | Claimed 4 × 10⁻¹³ dB on the 740 random cases (matlab_itm `README.md`:10); asserted 1 × 10⁻⁹ dB on all cases (`tests/test_itm_p2p_rev1.m`, `tests/test_itm_area_rev1.m`:42). Measured in S0b on all 2,821 successful cases: 1.8 × 10⁻¹² dB (RT-07). | matlab_itm tests on Nick's Mac; `tests/test_matlab_core_cases.py` |
 | C++ vs. Python | The same cases, NTIA's 10 published cases, and 120,000 fuzzed cases | [Tolerances](#tolerances); same return code, warnings, and mode | S1, S2, S3 |
 | MATLAB vs. Python, core | The same reference cases, run through `itm_p2p_rev1` and `itm_area_rev1` with arrays of reliability and confidence | 1 × 10⁻⁹ dB | S4 |
 | MATLAB vs. Python, end to end | Lookups on 309 points; the five fidelity links, the README example, and 250 transmitters around one receiver, on the same terrain tiles, reliabilities 0.1 to 99.9 % | Climate exact; N₀ 1 × 10⁻⁸ N-units; loss 1 × 10⁻⁶ dB | S5, S7 |
