@@ -3,6 +3,7 @@
 import hashlib
 import math
 import os
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -123,4 +124,4 @@ def _check_tiles(files):
     for f in files:
         name = os.path.basename(f)
         if name in want:
-            assert hashlib.sha256(open(f, "rb").read()).hexdigest() == want[name], f"{name} differs from MATLAB's"
+            assert hashlib.sha256(Path(f).read_bytes()).hexdigest() == want[name], f"{name} differs from MATLAB's"
