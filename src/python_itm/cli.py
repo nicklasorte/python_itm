@@ -1,4 +1,4 @@
-"""Command-line tool: python -m python_itm {pathloss,p2p,area,lookup} ...
+"""Command-line tool: python -m python_itm {pathloss,p2p,area,lookup,selftest} ...
 
 Prints JSON by default (or CSV with --csv). Exit code 0 on success, 2 for an
 ITM error (message on stderr).
@@ -8,6 +8,10 @@ Examples:
     python -m python_itm area --h-tx 30 --h-rx 10 --d-km 50 --delta-h 90 --f 2700 --rel 10 50 90
     python -m python_itm p2p --h-tx 30 --h-rx 10 --elevations z.csv --spacing 30 --f 2700 --rel 50
     python -m python_itm lookup --lat 38.8895 --lon -77.0353
+    python -m python_itm selftest --offline
+    python -m python_itm app
+
+selftest exits 0 when every check passes or skips and 1 when any fails.
 """
 
 from __future__ import annotations
@@ -70,6 +74,10 @@ def _parser():
     sp = sub.add_parser("lookup", help="ITU-R radio climate and N0 at a point")
     sp.add_argument("--lat", type=float, required=True)
     sp.add_argument("--lon", type=float, required=True)
+
+    sp = sub.add_parser("selftest", help="installation self-test (matlab_itm itm_selftest_rev1); exit 0 or 1")
+    sp.add_argument("--offline", action="store_true", help="skip the three checks that download terrain")
+    sub.add_parser("app", help="open the self-test window (needs tkinter and a display)")
     return p
 
 
@@ -82,6 +90,20 @@ def main(argv=None) -> int:
     from python_itm.errors import ItmError
 
     a = _parser().parse_args(argv)
+    if a.cmd == "selftest":
+        from python_itm.selftest import _print_headless
+
+        return 0 if _print_headless(network=not a.offline) else 1
+    if a.cmd == "app":
+        from python_itm.apps import itm_app_rev1
+        from python_itm.errors import ItmError
+
+        try:
+            itm_app_rev1()["mainloop"]()
+        except ItmError as e:
+            print(str(e), file=sys.stderr)
+            return 2
+        return 0
     try:
         if a.cmd == "lookup":
             print(json.dumps({"lat": a.lat, "lon": a.lon, "climate": int(lookups.radio_climate(a.lat, a.lon)),

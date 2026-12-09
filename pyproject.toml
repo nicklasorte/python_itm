@@ -19,7 +19,7 @@ test = ["pytest>=7"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-python_itm = ["data/TropoClim.txt", "data/N050.TXT", "data/SOURCES.md"]
+python_itm = ["data/TropoClim.txt", "data/N050.TXT", "data/SOURCES.md", "selftest_data/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

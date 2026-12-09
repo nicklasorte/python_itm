@@ -318,14 +318,15 @@ def compute_delta_h(pfl, d_start__meter, d_end__meter):
         x_start += x_end
     fit_y1, fit_y2 = linear_least_squares_fit(s, 0.0, np_s)
     fit_y2 = (fit_y2 - fit_y1) / np_s
-    diffs = []
-    for j in range(n):
-        diffs.append(s[j + 2] - fit_y1)
-        fit_y1 += fit_y2
+    # C++: for (j = 0; j < n; j++) { diffs[j] = s[j + 2] - fit_y1; fit_y1 += fit_y2; }
+    # The line values are a running sum, so np.add.accumulate (strictly sequential)
+    # gives the same bits.
+    line = np.add.accumulate(np.concatenate(([fit_y1], np.full(n - 1, fit_y2))))
+    diffs = np.asarray(s[2:n + 2]) - line
     # std::nth_element with std::greater gives the k-th largest value.
-    desc = sorted(diffs, reverse=True)
-    q10 = desc[p10 - 1]
-    q90 = desc[p90]
+    asc = np.sort(diffs)
+    q10 = float(asc[n - p10])
+    q90 = float(asc[n - 1 - p90])
     delta_h_d__meter = q10 - q90
     return div(delta_h_d__meter, 1.0 - 0.8 * exp(-(d_end__meter - d_start__meter) / 50e3))
 

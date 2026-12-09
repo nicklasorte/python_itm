@@ -26,8 +26,11 @@ from .matlab_api import (  # matlab_itm's function names, inputs, and outputs
     itm_terrain_elevation_rev1,
     itm_terrain_profile_rev1,
 )
+from .apps import itm_app_rev1, itm_cli_rev1, itm_dted_tiles_rev1
+from .selftest import itm_selftest_rev1
 
 __version__ = "0.0.1"
 __all__ = ["pathloss", "p2p", "area", "make_pfl", "ItmError", "ItmCaution", "itm_pathloss_rev1", "itm_p2p_rev1",
            "itm_area_rev1", "itm_p2p_mechanism_rev1", "itm_terrain_profile_rev1", "itm_terrain_elevation_rev1",
-           "itm_radio_climate_rev1", "itm_surface_refractivity_rev1", "itm_setup_rev1"]
+           "itm_radio_climate_rev1", "itm_surface_refractivity_rev1", "itm_setup_rev1",
+           "itm_selftest_rev1", "itm_app_rev1", "itm_cli_rev1", "itm_dted_tiles_rev1"]

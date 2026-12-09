@@ -17,10 +17,12 @@ Differences, all from the language:
   order of the reliability-by-confidence grid.
 - Errors raise python_itm.ItmError (code in .code), not MATLAB error IDs.
 - info.lines (a diagnostic) isn't provided.
-MATLAB-only functions (itm_app_rev1, itm_selftest_rev1, build_itm_app_rev1,
-itm_cli_rev1, itm_matlab_lr_rev1, itm_matlab_terrain_rev1,
-itm_dted_tiles_rev1) have no counterpart; use `python -m python_itm` for the
-command line.
+itm_selftest_rev1, itm_app_rev1, itm_cli_rev1, and itm_dted_tiles_rev1 are
+in selftest.py and apps.py. Three matlab_itm functions have no counterpart
+because they exist only for MATLAB itself: build_itm_app_rev1 (compiles the
+MATLAB Runtime app; pip install replaces it), itm_matlab_lr_rev1 (calls the
+Antenna Toolbox longley-rice model), and itm_matlab_terrain_rev1 (registers
+tiles with MATLAB addCustomTerrain).
 """
 
 from __future__ import annotations
@@ -33,7 +35,7 @@ import numpy as np
 
 from . import geodesic, lookups, terrain
 from .area import _area_geometry
-from .constants import WARN__A_REF_UNDEFINED, WARN__EXTREME_VARIABILITIES, describe_warnings
+from .constants import WARN__A_REF_UNDEFINED, WARN__EXTREME_VARIABILITIES, WARN__TERRAIN_HEIGHTS, describe_warnings
 from .errors import ItmError
 from .mechanism import itm_p2p_mechanism
 from .p2p import _check_percentages, _extra_bits, _p2p_geometry
@@ -47,9 +49,16 @@ def _pol(p) -> int:
     return int(p)
 
 
-def _info(iv, theta_geo, d_m, warnings_arr):
-    """The info struct of matlab_itm itm_p2p_core."""
-    bits = int(np.bitwise_or.reduce(np.ravel(warnings_arr).astype(np.int64)))
+# matlab_itm itm_p2p_core: 0x10000 and 0x20000 are "MATLAB-only" flags. They feed
+# warning_messages, A_ref_undefined, and the validity check, but info.warnings
+# stays the C++ bitmask (plus 0x2000 for extreme variabilities).
+_EXTRA = WARN__A_REF_UNDEFINED | WARN__TERRAIN_HEIGHTS
+
+
+def _info(iv, theta_geo, d_m, warnings_arr, extra=0):
+    """The info struct of matlab_itm itm_p2p_core. warnings_arr excludes the
+    0x10000 and 0x20000 flags; extra holds them."""
+    bits = int(np.bitwise_or.reduce(np.ravel(warnings_arr).astype(np.int64))) | int(extra)
     return {
         "A_fs_db": iv.A_fs__db, "A_ref_db": iv.A_ref__db, "d_km": iv.d__km, "delta_h_m": iv.delta_h__meter,
         "d_hzn_m": list(iv.d_hzn__meter), "h_e_m": list(iv.h_e__meter), "theta_hzn_rad": list(iv.theta_hzn),
@@ -86,10 +95,9 @@ def itm_p2p_rev1(h_tx_m, h_rx_m, pfl, f_mhz, reliability, *, confidence=50, loca
                                    int(mdvar))
     A = V + g.A_fs
     _finite(A)
-    base = g.warnings | g.extra_bits
-    w = np.where(extreme, base | WARN__EXTREME_VARIABILITIES, base).astype(np.uint32)
-    check(w, g.iv.d__km, validity)
-    return A, _info(g.iv, g.theta_geo, g.d, w)
+    w = np.where(extreme, g.warnings | WARN__EXTREME_VARIABILITIES, g.warnings).astype(np.uint32)
+    check(w | np.uint32(g.extra_bits), g.iv.d__km, validity)
+    return A, _info(g.iv, g.theta_geo, g.d, w, g.extra_bits)
 
 
 def itm_area_rev1(h_tx_m, h_rx_m, d_km, delta_h_m, f_mhz, reliability, *, tx_siting=0, rx_siting=0, confidence=50,
@@ -116,11 +124,10 @@ def itm_area_rev1(h_tx_m, h_rx_m, d_km, delta_h_m, f_mhz, reliability, *, tx_sit
                                        int(climate), int(mdvar))
         A = V + iv.A_fs__db
         _finite(A)
-        base = warnings | extra
-        w = np.where(extreme, base | WARN__EXTREME_VARIABILITIES, base).astype(np.uint32)
-        check(w, float(dk), validity)
+        w = np.where(extreme, warnings | WARN__EXTREME_VARIABILITIES, warnings).astype(np.uint32)
+        check(w | np.uint32(extra), float(dk), validity)
         rows.append(A)
-        infos.append(_info(iv, iv.theta_hzn, dm, w))         # no profile: theta_geo is the estimated horizon
+        infos.append(_info(iv, iv.theta_hzn, dm, w, extra))         # no profile: theta_geo is the estimated horizon
     if np.ndim(d_km) == 0:
         return rows[0], infos[0]
     return np.stack([np.ravel(r, order="F") for r in rows]), infos
@@ -154,8 +161,9 @@ def itm_pathloss_rev1(tx, rx, f_mhz, reliability, *, confidence=50, polarization
             prof = {"distance_m": r["d_km"] * 1000, "source_code": [], "tiles": []}
         else:
             prof = dict(prof, midpoint_deg=list(r["midpoint_deg"]))
-        w = np.asarray(r["warnings"]).astype(np.uint32)
-        bits = int(np.bitwise_or.reduce(np.ravel(w).astype(np.int64)))
+        w_all = np.asarray(r["warnings"]).astype(np.uint32)
+        bits = int(np.bitwise_or.reduce(np.ravel(w_all).astype(np.int64)))
+        w = w_all & np.uint32(~_EXTRA & 0xFFFFFFFF)          # info.warnings: the C++ bitmask, as in MATLAB
         infos.append({
             "A_fs_db": r["A_fs_db"], "A_ref_db": r["A_ref_db"], "d_km": r["d_km"], "delta_h_m": r["delta_h_m"],
             "d_hzn_m": list(r["d_hzn_m"]), "h_e_m": list(r["h_e_m"]), "theta_hzn_rad": list(r["theta_hzn_rad"]),

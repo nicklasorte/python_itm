@@ -75,7 +75,7 @@ def test_planted_wrong_value_fails_only_that_check(tmp_path):
     # Check 7 also reads rand_expected; case 0 has time 76.95 and a group needs 5 rows, so it may fail too.
     others = [r["status"] for r in results if r["name"] not in
               ("740 cases vs NTIA C++ ITM v1.4", "Reliability vector equals scalar calls")]
-    assert others == ["PASS"] * 8 + ["SKIP"] * 3
+    assert others == ["PASS"] * 7 + ["SKIP"] * 3       # 12 checks minus the 2 excluded: 7 offline + 3 network
 
 
 def test_missing_reference_raises():
@@ -143,8 +143,8 @@ def test_dted_writer_layout(tmp_path):
     r0 = b[3428:3428 + rec]
     assert r0[0] == 0xAA and r0[1:8] == bytes(7)    # sentinel; block count 0; lon count 0; lat count 0
     assert r0[8:12] == bytes([0x80, 0x05, 0x01, 0x2C])
-    assert struct.unpack(">I", r0[-4:])[0] == sum(r0[:-4])   # checksum: 0xAA + 0x80 + 5 + 1 + 0x2C = 426
-    assert sum(r0[:-4]) == 426
+    assert struct.unpack(">I", r0[-4:])[0] == sum(r0[:-4])   # checksum: 0xAA + 0x80 + 5 + 1 + 0x2C
+    assert sum(r0[:-4]) == 348                      # 170 + 128 + 5 + 1 + 44 (first written as 426: hand slip)
     r1 = b[3428 + rec:3428 + 2 * rec]
     assert r1[1:4] == bytes([0, 0, 1]) and r1[4:6] == bytes([0, 1])       # record 1
     assert r1[8:10] == bytes([0x7F, 0xFF])
@@ -156,3 +156,34 @@ def test_dted_rejects_north_of_50(tmp_path):
     with pytest.raises(python_itm.ItmError) as e:
         python_itm.itm_dted_tiles_rev1(50, -78, folder=tmp_path)
     assert e.value.code == "itm:dted:Latitude"
+
+
+@pytest.mark.online
+@pytest.mark.slow
+def test_dted_tile_is_byte_identical_to_matlab(tmp_path):
+    # tests/fixtures/matlab/dted_n38w078.sha256: the hash of the tile matlab_itm wrote on Nick's Mac.
+    import python_itm
+    from conftest import FIX
+
+    expected = (FIX / "matlab" / "dted_n38w078.sha256").read_text().split()[0]
+    f, = python_itm.itm_dted_tiles_rev1(38, -78, folder=tmp_path)
+    assert f.endswith("W078/N38.dt2")
+    assert hashlib.sha256(open(f, "rb").read()).hexdigest() == expected
+
+
+def test_app_window_runs_selftest():
+    # Runs only where tkinter and a display exist (CI: xvfb-run); elsewhere itm_app_rev1() raises NoDisplay.
+    import python_itm
+
+    try:
+        app = python_itm.itm_app_rev1()
+    except python_itm.ItmError as e:
+        assert e.code == "itm:app:NoDisplay"
+        pytest.skip("no tkinter or display")
+    try:
+        app["network"].set(False)
+        assert app["run"]() is True
+        assert len(app["table"].get_children()) == 12
+        assert app["status"].get().startswith("PASSED")
+    finally:
+        app["window"].destroy()
