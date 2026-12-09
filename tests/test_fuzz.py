@@ -1,7 +1,8 @@
 """S3: seeded fuzz of python_itm against the compiled NTIA C++ (PLAN.md, S3).
 
-Inputs span each NTIA hard limit plus 10 % beyond it, so every error return
-is reached. Positive scale inputs (heights, frequency, epsilon, sigma, path
+Inputs are drawn inside each NTIA hard limit, and each input is pushed up to
+10 % past its limit in 5 % of cases, so every error return is reached while
+most cases run the full model. Positive scale inputs (heights, frequency, epsilon, sigma, path
 length) are drawn log-uniformly so typical values aren't swamped by large
 ones. Profiles come from tests/reference/rand_pfls.csv. Finite inputs only.
 The default run checks the first 5,000 point-to-point and 1,000 area cases;
@@ -24,13 +25,32 @@ def _logu(rng, lo, hi, n):
     return np.exp(rng.uniform(math.log(lo), math.log(hi), n))
 
 
+def _either(rng, lo1, hi1, lo2, hi2, n):
+    """Uniform on [lo1, hi1] or [lo2, hi2], half each."""
+    return np.where(rng.random(n) < 0.5, rng.uniform(lo1, hi1, n), rng.uniform(lo2, hi2, n))
+
+
+def _mix(rng, valid, invalid, p_bad=0.05):
+    """Each element comes from the valid draw, or with probability p_bad from the invalid draw."""
+    return np.where(rng.random(valid.shape[0]) < p_bad, invalid, valid)
+
+
 def _common(rng, n):
+    """Valid NTIA ranges, with each input pushed out of range (up to 10 % past the limit) in 5 % of cases."""
+    pct = lambda: _mix(rng, rng.uniform(0.01, 99.99, n), rng.choice([-1, 1], n) * rng.uniform(0, 10, n)
+                       + rng.choice([0, 100], n))
     return dict(
-        h_tx=_logu(rng, 0.45, 3300, n), h_rx=_logu(rng, 0.45, 3300, n),
-        climate=rng.integers(0, 9, n), N_0=rng.uniform(225, 440, n), f=_logu(rng, 18, 22000, n),
-        pol=rng.integers(-1, 3, n), eps=_logu(rng, 0.9, 100, n), sigma=_logu(rng, 1e-5, 10, n) * rng.choice([1, 1, 1, 1, 1, 1, 1, 1, 1, -1], n),
-        mdvar=rng.choice(MDVARS, n), time=rng.uniform(-10, 110, n), location=rng.uniform(-10, 110, n),
-        situation=rng.uniform(-10, 110, n))
+        h_tx=_mix(rng, _logu(rng, 0.5, 3000, n), _either(rng, 0.45, 0.5, 3000, 3300, n)),
+        h_rx=_mix(rng, _logu(rng, 0.5, 3000, n), _either(rng, 0.45, 0.5, 3000, 3300, n)),
+        climate=_mix(rng, rng.integers(1, 8, n), rng.choice([0, 8], n)),
+        N_0=_mix(rng, rng.uniform(250, 400, n), _either(rng, 225, 250, 400, 415, n)),
+        f=_mix(rng, _logu(rng, 20, 20000, n), _either(rng, 18, 20, 20000, 22000, n)),
+        pol=_mix(rng, rng.integers(0, 2, n), rng.choice([-1, 2], n)),
+        eps=_mix(rng, _logu(rng, 1, 100, n), rng.uniform(0.9, 1.0, n)),
+        sigma=_mix(rng, _logu(rng, 1e-5, 10, n), -_logu(rng, 1e-5, 1, n)),
+        mdvar=_mix(rng, rng.choice([0, 1, 2, 3, 10, 11, 12, 13, 20, 21, 22, 23, 30, 31, 32, 33], n),
+                   rng.choice([-1, 4, 9, 14, 19, 24, 29, 34], n)),
+        time=pct(), location=pct(), situation=pct())
 
 
 def p2p_cases():
@@ -43,10 +63,10 @@ def p2p_cases():
 def area_cases():
     rng = np.random.default_rng(SEED + 1)
     c = _common(rng, N_AREA)
-    c["tx_site"] = rng.integers(-1, 4, N_AREA)
-    c["rx_site"] = rng.integers(-1, 4, N_AREA)
-    c["d_km"] = _logu(rng, 0.05, 2200, N_AREA) * rng.choice([1] * 49 + [-1], N_AREA)
-    c["delta_h"] = rng.uniform(-50, 1100, N_AREA)
+    c["tx_site"] = _mix(rng, rng.integers(0, 3, N_AREA), rng.choice([-1, 3], N_AREA))
+    c["rx_site"] = _mix(rng, rng.integers(0, 3, N_AREA), rng.choice([-1, 3], N_AREA))
+    c["d_km"] = _mix(rng, _logu(rng, 0.05, 2200, N_AREA), -_logu(rng, 0.01, 10, N_AREA))
+    c["delta_h"] = _mix(rng, rng.uniform(0, 1000, N_AREA), -rng.uniform(0, 50, N_AREA))
     return c
 
 
@@ -105,12 +125,12 @@ def _run_area(oracle, n):
 
 def test_fuzz_p2p_quick(oracle):
     s = _run_p2p(oracle, 5000)
-    assert s["ok"] > 100 and s["err"] > 100, s
+    assert s["ok"] > 2000 and s["err"] > 500, s
 
 
 def test_fuzz_area_quick(oracle):
     s = _run_area(oracle, 1000)
-    assert s["ok"] > 50 and s["err"] > 50, s
+    assert s["ok"] > 300 and s["err"] > 100, s
 
 
 @pytest.mark.slow
