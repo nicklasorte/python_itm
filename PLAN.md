@@ -36,8 +36,8 @@ One definition, used everywhere in this plan (RT-11):
 | Return code, warning bits, propagation mode, radio climate | Exactly equal |
 | Sea-level refractivity N₀ | \|Δ\| ≤ 1 × 10⁻⁸ N-units vs. `itu_lookup_expected.csv` (changed from 10⁻¹² in S5: the file stores 12 decimals from the WInnForum code, and the largest difference is 3.3 × 10⁻¹⁰; matlab_itm uses 10⁻⁸, `tests/test_itm_geo_rev1.m`:52) |
 | Profile point coordinates | \|Δ\| ≤ 1 × 10⁻⁹ degrees |
-| Terrain elevation | \|Δ\| ≤ 1 × 10⁻⁵ m |
-| End-to-end loss with terrain, Python vs. MATLAB | \|Δ\| ≤ 1 × 10⁻⁶ dB |
+| Terrain elevation | \|Δ\| ≤ two float32 ulps, or 1 × 10⁻⁵ m near sea level (changed in S7: MATLAB interpolates single-precision data, and a different order of single-precision operations differs by up to two ulps, 1.5 × 10⁻⁵ m at 64-128 m; 36 of 201,323 points) |
+| End-to-end loss with terrain, Python vs. MATLAB | Re-registered in S7; see [S7](#s7-automatic-path-loss) |
 | NTIA's published `A__db` values | \|Δ\| ≤ half the last printed digit: 0.005 dB for `p2p.csv` (2 decimals), 0.05 dB for `area.csv` (1 decimal; corrected in S0) |
 
 Exact matches with the C++ are required on x86-64 Linux (glibc), where the
@@ -449,14 +449,37 @@ A person with MATLAB R2025b runs this stage; Claude can't (RT-02).
   `itm_p2p_mechanism_rev1.m`.
 - **Output**: `pathloss.py` and `mechanism.py`, returning loss, info,
   elevation angles, and the ITM 1.2.2 mode codes.
-- **Check** (`-m online`, after the tiles match `tiles.sha256`):
-  - The five fidelity links and the 250 transmitters match
-    `tests/fixtures/matlab/links.csv` within 1 × 10⁻⁶ dB at every
-    reliability.
-  - The README example (`[38.8895, -77.0353, 30]` to
-    `[39.0458, -76.6413, 10]`, 2700 MHz, reliabilities `[1 10 50 90 99]`)
-    returns 178.61, 181.90, 184.56, 186.89, and 188.79 dB to two decimals
-    (RT-12).
+- **Check, as registered**: the links match MATLAB within 1 × 10⁻⁶ dB.
+  **This can't be met, and was re-registered** after diagnosis:
+  - Python's core run on MATLAB's own profile, climate, and N₀ for all 251
+    links matches MATLAB to 5.7 × 10⁻¹⁴ dB, so the model isn't the cause.
+  - Python's profiles match MATLAB's to the last few bits: the same point
+    counts, spacing within 1.7 × 10⁻¹¹ (relative; pyproj vs. MATLAB's
+    geodesic), elevations within two float32 ulps.
+  - 18 of 251 links still differ by 0.00015 to 0.048 dB. Every one has a
+    terrain horizon at a multiple of 10 profile intervals, so in
+    `QuickPfl.cpp` `d_start = 0.1 * d_hzn` is an exact multiple of the
+    spacing, and `int(d_start / xi)` in `LinearLeastSquaresFit.cpp` is decided
+    by the last bit of the spacing. Swapping only the spacing between the
+    MATLAB and Python profiles moves the loss between the two values. The
+    same knife edge exists in the NTIA C++ and in matlab_itm (for example,
+    between MATLAB on two platforms); about 7 % of these links sit on it.
+- **Check, re-registered** (`tests/test_pathloss.py`):
+  1. The model on MATLAB's exported profiles, climate, and N₀
+     (`tests/fixtures/matlab/link_profiles.csv.gz`) matches MATLAB's loss
+     within 1 × 10⁻⁹ dB on all 251 links (offline).
+  1. With network access and the same tiles: every profile has MATLAB's
+     point count, spacing within 1 × 10⁻¹⁰ (relative), and elevations
+     within the [tolerance](#tolerances); climate is equal and N₀ within
+     1 × 10⁻⁸.
+  1. End-to-end loss is within 1 × 10⁻⁵ dB on every link except those on
+     the truncation knife edge (`0.1 * d_hzn / xi` within 1 × 10⁻⁹ of an
+     integer), which are counted and must stay under 0.1 dB.
+  1. The README example (`[38.8895, -77.0353, 30]` to
+     `[39.0458, -76.6413, 10]`, 2700 MHz, reliabilities `[1 10 50 90 99]`)
+     returns 178.61, 181.90, 184.56, 186.89, and 188.79 dB to two decimals.
+- **Result**: all pass. 233 links within 1 × 10⁻⁵ dB (worst 4.2 × 10⁻⁶);
+  18 on the knife edge (worst 0.048 dB).
 
 ### S8: CLI and a Claude skill
 

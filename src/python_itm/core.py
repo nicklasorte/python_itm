@@ -320,10 +320,18 @@ def compute_delta_h(pfl, d_start__meter, d_end__meter):
 
 def quick_pfl(pfl, gamma_e, h__meter):
     """QuickPfl.cpp. Returns (theta_hzn, d_hzn__meter, h_e__meter, delta_h__meter, d__meter)."""
+    return quick_pfl_ex(pfl, gamma_e, h__meter)[:5]
+
+
+def quick_pfl_ex(pfl, gamma_e, h__meter):
+    """QuickPfl.cpp, plus theta_geo: the horizon angles from the profile, before the
+    smooth-earth replacement for paths well within line of sight (matlab_itm's
+    elevation angles). Returns (theta_hzn, d_hzn, h_e, delta_h, d, theta_geo)."""
     d__meter = pfl[0] * pfl[1]
     np_ = int(pfl[0])
     a_e__meter = 1 / gamma_e
     theta_hzn, d_hzn = find_horizons(pfl, a_e__meter, h__meter)
+    theta_geo = list(theta_hzn)
     d_start__meter = MIN(15.0 * h__meter[0], 0.1 * d_hzn[0])
     d_end__meter = d__meter - MIN(15.0 * h__meter[1], 0.1 * d_hzn[1])
     delta_h = compute_delta_h(pfl, d_start__meter, d_end__meter)
@@ -349,7 +357,7 @@ def quick_pfl(pfl, gamma_e, h__meter):
         h_e[0] = h__meter[0] + fdim(pfl[2], fit_tx)
         _, fit_rx = linear_least_squares_fit(pfl, d__meter - 0.9 * d_hzn[1], d_end__meter)
         h_e[1] = h__meter[1] + fdim(pfl[np_ + 2], fit_rx)
-    return theta_hzn, d_hzn, h_e, delta_h, d__meter
+    return theta_hzn, d_hzn, h_e, delta_h, d__meter, theta_geo
 
 
 # --- Loss components ----------------------------------------------------------

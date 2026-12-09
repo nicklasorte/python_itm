@@ -79,6 +79,7 @@ class _Geometry:
     delta_h: float
     d: float
     iv: IntermediateValues
+    theta_geo: list = None
 
 
 def _p2p_geometry(h_tx, h_rx, pfl, climate, N_0, f_mhz, pol, epsilon, sigma, mdvar, time, location, situation):
@@ -98,7 +99,7 @@ def _p2p_geometry(h_tx, h_rx, pfl, climate, N_0, f_mhz, pol, epsilon, sigma, mdv
     h_sys = h_sys / (np_ - 2 * p10 + 1)
     Z_g, gamma_e, N_s = core.initialize_point_to_point(f_mhz, h_sys, N_0, pol, epsilon, sigma)
     h = (h_tx, h_rx)
-    theta_hzn, d_hzn, h_e, delta_h, d = core.quick_pfl(p, gamma_e, h)
+    theta_hzn, d_hzn, h_e, delta_h, d, theta_geo = core.quick_pfl_ex(p, gamma_e, h)
     rtn, A_ref, w, propmode = core.longley_rice(theta_hzn, f_mhz, Z_g, d_hzn, h_e, gamma_e, N_s, delta_h, h, d,
                                                 MODE__P2P)
     warnings |= w
@@ -107,7 +108,7 @@ def _p2p_geometry(h_tx, h_rx, pfl, climate, N_0, f_mhz, pol, epsilon, sigma, mdv
     A_fs = core.free_space_loss(d, f_mhz)
     iv = IntermediateValues(tuple(theta_hzn), tuple(d_hzn), tuple(h_e), N_s, delta_h, A_ref, A_fs, d__km,
                             propmode)
-    return _Geometry(A_ref, A_fs, warnings, h_e, delta_h, d, iv)
+    return _Geometry(A_ref, A_fs, warnings, h_e, delta_h, d, iv, theta_geo)
 
 
 def itm_p2p_tls_ex(h_tx__meter, h_rx__meter, pfl, climate, N_0, f__mhz, pol, epsilon, sigma, mdvar, time,

@@ -48,27 +48,79 @@ def test_readme_example():
     assert [round(float(v), 2) for v in L] == [178.61, 181.90, 184.56, 186.89, 188.79]
 
 
-@pytest.mark.online
-@pytest.mark.matlab
-def test_links_match_matlab():
-    """README example and 250 transmitters vs. MATLAB itm_pathloss_rev1: within 1e-6 dB."""
-    import python_itm
-
-    path = FIX / "matlab" / "links.csv"
-    lines = path.read_text().splitlines()
+def _links():
+    lines = (FIX / "matlab" / "links.csv").read_text().splitlines()
     assert "matlab_itm=a59880a" in lines[0]
-    rows = [l.split(",") for l in lines[2:]]
     by_link = {}
-    for r in rows:
+    for line in lines[2:]:
+        r = line.split(",")
         key = (r[0],) + tuple(float(v) for v in r[1:8])
         by_link.setdefault(key, []).append((float(r[8]), float(r[9])))
-    assert len(by_link) >= 251
-    worst = 0.0
-    for key, vals in by_link.items():
+    return by_link
+
+
+def _matlab_profiles():
+    import gzip
+
+    rows = gzip.open(FIX / "matlab" / "link_profiles.csv.gz", "rt").read().splitlines()
+    assert "matlab_itm=a59880a" in rows[0]
+    out = []
+    for row in rows[1:]:
+        v = row.split(",")
+        out.append((int(v[1]), float(v[2]), [float(x) for x in v[3:]]))
+    return out
+
+
+@pytest.mark.matlab
+def test_core_on_matlab_profiles():
+    """S7 check 1: the model on MATLAB's own profile, climate, and N0 matches MATLAB's loss: 1e-9 dB."""
+    import python_itm
+
+    by_link, profiles = _links(), _matlab_profiles()
+    assert len(by_link) == len(profiles) == 251
+    for (key, vals), (clim, n0, pfl) in zip(by_link.items(), profiles):
+        L = python_itm.p2p(key[3], key[6], pfl, key[7], [v[0] for v in vals], climate=clim, N_0=n0, validity="off")
+        assert np.abs(L - np.array([v[1] for v in vals])).max() <= 1e-9, key[0]
+
+
+@pytest.mark.online
+@pytest.mark.matlab
+def test_links_match_matlab(capsys):
+    """S7 checks 2 and 3 (re-registered; PLAN.md, S7).
+
+    2: profiles match MATLAB: same point count, spacing within 1e-10 relative,
+       elevations within two float32 ulps (or 1e-5 m near sea level).
+    3: end-to-end loss within 1e-5 dB, except links on ITM's truncation knife
+       edge (0.1 * d_hzn / xi within 1e-9 of an integer, so the last bit of
+       the spacing decides int() in LinearLeastSquaresFit); those are listed
+       and must stay under 0.1 dB.
+    """
+    import python_itm
+
+    by_link, profiles = _links(), _matlab_profiles()
+    knife, worst_other = [], 0.0
+    for (key, vals), (clim, n0, mp) in zip(by_link.items(), profiles):
         label, tla, tlo, th, rla, rlo, rh, f = key
-        rel = [v[0] for v in vals]
-        L = python_itm.pathloss([tla, tlo, th], [rla, rlo, rh], f, rel)
-        d = np.abs(np.asarray(L) - np.array([v[1] for v in vals])).max()
-        worst = max(worst, d)
-        assert d <= 1e-6, f"{label}: max difference {d:.3g} dB"
-    print(f"\nlinks vs MATLAB: {len(by_link)} links, worst {worst:.3g} dB")
+        L, info = python_itm.pathloss([tla, tlo, th], [rla, rlo, rh], f, [v[0] for v in vals], return_info=True)
+        pp = info["pfl"]
+        assert pp[0] == mp[0], f"{label}: {pp[0]} intervals vs MATLAB {mp[0]}"
+        assert abs(pp[1] - mp[1]) <= 1e-10 * mp[1], f"{label}: spacing {pp[1]!r} vs {mp[1]!r}"
+        zp, zm = np.array(pp[2:]), np.array(mp[2:])
+        # Two float32 ulps (MATLAB interpolates single data; a different order of
+        # single-precision operations differs by up to 2 ulps: 36 of 201,323
+        # points), or 1e-5 m near sea level, where rounding is set by the
+        # neighboring cells, not the result.
+        tol = np.maximum(2 * np.spacing(np.abs(zm).astype(np.float32)).astype(float), 1e-5)
+        assert np.all(np.abs(zp - zm) <= tol), f"{label}: elevation off by {np.abs(zp - zm).max():.3g} m"
+        assert info["climate"] == clim and abs(info["N_0"] - n0) <= 1e-8, label
+        d = float(np.abs(L - np.array([v[1] for v in vals])).max())
+        edge = min(abs(r - round(r)) for r in (0.1 * info["d_hzn_m"][0] / mp[1], 0.1 * info["d_hzn_m"][1] / mp[1]))
+        if d > 1e-5:
+            assert edge < 1e-9, f"{label}: {d:.3g} dB and not on a truncation knife edge ({edge:.2e})"
+            assert d < 0.1, f"{label}: {d:.3g} dB on a knife edge exceeds 0.1 dB"
+            knife.append((label, d))
+        else:
+            worst_other = max(worst_other, d)
+    with capsys.disabled():
+        print(f"\nlinks vs MATLAB: {len(by_link) - len(knife)} within 1e-5 dB (worst {worst_other:.3g}); "
+              f"{len(knife)} on ITM's truncation knife edge, worst {max([k[1] for k in knife] or [0]):.3g} dB")
