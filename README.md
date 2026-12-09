@@ -6,8 +6,8 @@ terrain, radio climate, and refractivity. The model matches NTIA's C++ bit
 for bit on every reference and fuzz case (see [Verification](#verification)).
 It's pure Python, so it runs anywhere, including inside Claude's own sandbox.
 
-**Status:** stages S0 to S8 are built and verified; S9 (independent review)
-is the last check before a release. See [Stage status](#stage-status).
+**Status:** stages S0 to S9 are built and verified. The independent
+review's 11 findings are fixed. A tagged release waits for Nick's approval. See [Stage status](#stage-status).
 
 ## Use it
 
@@ -188,6 +188,18 @@ horizon-geometry flags stay in the warning bits only; decode them with
 `python_itm.constants.describe_warnings(bits)`. Pass `validity="off"` to
 reproduce NTIA's C++ exactly.
 
+`p2p`, `area`, and `pathloss` also set matlab_itm's two extra bits, which
+NTIA's entry points never set: `0x10000` when the reference attenuation is
+undefined (an out-of-domain smooth-earth term, which the C++ turns into 0,
+so the loss is free space plus variability; `info["A_ref_undefined"]`), and
+`0x20000` when the profile has heights below -500 m or above 9000 m (a
+units or no-data error). Both issue an `ItmCaution` unless
+`validity="off"`.
+
+A profile must have a whole number of intervals `np` ≥ 1, a spacing
+greater than 0, and exactly `np + 3` elements; anything else raises
+`ItmError` with code `"python:BadProfile"`.
+
 ### Command line
 
 ```bash
@@ -252,7 +264,10 @@ Run on x86-64 Linux, Python 3.13, numpy 2.5.3:
 | Three-way, all 2,821 successful reference cases | Python vs. C++ 0 dB; Python vs. MATLAB and C++ vs. MATLAB 1.8 × 10⁻¹² dB; MATLAB errors on exactly the 177 C++ error cases |
 
 To rerun: `bash tests/oracle/build.sh ../ntia_itm && pytest`. The full
-fuzz is `pytest -m slow`; tests marked `online` download terrain tiles.
+fuzz is `pytest -m slow`; tests marked `online` download terrain tiles. The
+offline tests read the ITU maps from `../matlab_itm/data`. To print the
+three-way table, run `python -m python_itm.parity` (add `--online` for the
+end-to-end rows) from a clone.
 
 ## Build it with Claude
 
@@ -261,15 +276,17 @@ rest of the package by pointing Claude at this repository.
 
 1. Open Claude Code, or a Claude chat that can run a shell, with this
    repository attached or cloned.
-1. Paste this prompt, with the next stage that isn't done:
+1. Paste a prompt like this one. Every stage in the plan is done, so use it
+   to rerun a stage's checks or to add a stage of your own to `PLAN.md`
+   first (for example, a port of ITU-R P.452 in the same shape):
 
    ```text
-   Read CLAUDE.md and PLAN.md in this repository, then do stage S9.
+   Read CLAUDE.md and PLAN.md in this repository, then do stage S7 again and report its checks.
    ```
 
-1. When the stage's check passes, Claude commits and updates the table
-   below. S0b needs a person with MATLAB; S4, S6, and S7 can't be marked
-   done until it's done.
+1. When a stage's check passes, Claude commits and updates the table
+   below. New MATLAB comparisons need a person with MATLAB to rerun
+   `tests/matlab/export_fixtures_rev1.m` (stage S0b).
 
 ## Stage status
 
@@ -285,7 +302,7 @@ rest of the package by pointing Claude at this repository.
 | S6 | Geodesic profile and terrain | Done: 6/6, profiles match MATLAB | `df53d98` |
 | S7 | Automatic path loss | Done, check re-registered (knife edge; see PLAN.md) | `27283a0` |
 | S8 | CLI and Claude skill | Done: 6/6, fresh install | `50494c5` |
-| S9 | Independent review | Not started | |
+| S9 | Independent review | Done: ship with fixes; 11 findings (RT-13 to RT-23) fixed, see `reviews/red-team/2026-12-08-code.md` | `FIXCOMMIT` |
 
 ## Credits and changes from NTIA's code
 
@@ -302,4 +319,9 @@ Changes from the C++, besides the translation to Python:
 - A malformed profile raises `ItmError` with code `"python:BadProfile"`.
 - `p2p` and `area` add matlab_itm's validity checks and array inputs.
 - `pathloss` and `itm_p2p_mechanism` port matlab_itm's terrain, climate,
-  and refractivity handling; they aren't part of NTIA's code.
+  and refractivity handling; they aren't part of NTIA's code. `climate` and
+  `N_0` take a scalar or one value per link.
+- `p2p`, `area`, and `pathloss` check the percentages in NTIA's order (after
+  heights, climate, refractivity, frequency, polarization, ground, and
+  mdvar; confidence before reliability), so a call with several bad inputs
+  raises the same code NTIA returns.

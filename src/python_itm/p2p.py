@@ -20,7 +20,9 @@ from .constants import (
     MODE__P2P,
     SUCCESS,
     SUCCESS_WITH_WARNINGS,
+    WARN__A_REF_UNDEFINED,
     WARN__EXTREME_VARIABILITIES,
+    WARN__TERRAIN_HEIGHTS,
 )
 from .errors import ItmError
 from .validity import check as validity_check
@@ -59,15 +61,40 @@ def _check_finite(**values):
 
 
 def _as_pfl(pfl) -> list:
+    """Check a PFL as matlab_itm validate_profile does (RT-15): integer np >= 1,
+    spacing > 0, exactly np + 3 elements, all finite."""
     p = [float(v) for v in pfl]
     if len(p) < 3:
         raise ItmError("python:BadProfile", "pfl must be [np, xi_m, z_0, ..., z_np]")
-    np_ = int(p[0])
-    if np_ < 1 or len(p) < np_ + 3:
-        raise ItmError("python:BadProfile", f"pfl declares {np_} intervals but holds {len(p) - 2} elevations")
     if not all(math.isfinite(v) for v in p):
         raise ItmError("python:NonFiniteInput", "pfl holds a NaN or infinite value")
+    if p[0] != int(p[0]) or p[0] < 1:
+        raise ItmError("python:BadProfile", f"pfl[0] (the number of intervals) must be a whole number >= 1, got {p[0]!r}")
+    if not p[1] > 0:
+        raise ItmError("python:BadProfile", f"pfl[1] (the spacing, m) must be greater than 0, got {p[1]!r}")
+    np_ = int(p[0])
+    if len(p) != np_ + 3:
+        raise ItmError("python:BadProfile", f"pfl declares {np_} intervals ({np_ + 1} elevations) but holds "
+                       f"{len(p) - 2} elevations; use python_itm.make_pfl")
     return p
+
+
+def _check_percentages(rel, conf, loc):
+    """Percentage checks in NTIA's order (ValidateInputs: situation, time, location)."""
+    for name, arr, code in (("confidence", conf, ERROR__INVALID_CONFIDENCE),
+                            ("reliability", rel, ERROR__INVALID_RELIABILITY), ("location", loc, 1004)):
+        if not np.all(np.isfinite(arr)):
+            raise ItmError("python:NonFiniteInput", f"{name} holds a NaN or infinite value")
+        if np.any((arr <= 0) | (arr >= 100)):
+            raise ItmError(code)
+
+
+def _extra_bits(undefined: bool, pfl=None) -> int:
+    """matlab_itm's two extra flags (RT-21); not NTIA bits."""
+    bits = WARN__A_REF_UNDEFINED if undefined else 0
+    if pfl is not None and any(z < -500 or z > 9000 for z in pfl[2:]):
+        bits |= WARN__TERRAIN_HEIGHTS
+    return bits
 
 
 @dataclass
@@ -80,16 +107,23 @@ class _Geometry:
     d: float
     iv: IntermediateValues
     theta_geo: list = None
+    extra_bits: int = 0
 
 
-def _p2p_geometry(h_tx, h_rx, pfl, climate, N_0, f_mhz, pol, epsilon, sigma, mdvar, time, location, situation):
-    """itm_p2p.cpp up to the Variability call. Raises ItmError on an error return."""
+def _p2p_geometry(h_tx, h_rx, pfl, climate, N_0, f_mhz, pol, epsilon, sigma, mdvar, time, location, situation,
+                  after_validate=None):
+    """itm_p2p.cpp up to the Variability call. Raises ItmError on an error return.
+
+    after_validate: called right after ValidateInputs passes, so array
+    percentage checks keep NTIA's error order (RT-22)."""
     _check_finite(h_tx__meter=h_tx, h_rx__meter=h_rx, N_0=N_0, f__mhz=f_mhz, epsilon=epsilon, sigma=sigma)
     p = _as_pfl(pfl)
     rtn, warnings = core.validate_inputs(h_tx, h_rx, climate, time, location, situation, N_0, f_mhz, pol,
                                          epsilon, sigma, mdvar)
     if rtn != SUCCESS:
         raise ItmError(rtn, warnings=warnings)
+    if after_validate is not None:
+        after_validate()
     d__km = (p[0] * p[1]) / 1000
     np_ = int(p[0])
     p10 = int(0.1 * np_)
@@ -100,15 +134,15 @@ def _p2p_geometry(h_tx, h_rx, pfl, climate, N_0, f_mhz, pol, epsilon, sigma, mdv
     Z_g, gamma_e, N_s = core.initialize_point_to_point(f_mhz, h_sys, N_0, pol, epsilon, sigma)
     h = (h_tx, h_rx)
     theta_hzn, d_hzn, h_e, delta_h, d, theta_geo = core.quick_pfl_ex(p, gamma_e, h)
-    rtn, A_ref, w, propmode = core.longley_rice(theta_hzn, f_mhz, Z_g, d_hzn, h_e, gamma_e, N_s, delta_h, h, d,
-                                                MODE__P2P)
+    rtn, A_ref, w, propmode, undefined = core.longley_rice_ex(theta_hzn, f_mhz, Z_g, d_hzn, h_e, gamma_e, N_s,
+                                                              delta_h, h, d, MODE__P2P)
     warnings |= w
     if rtn != SUCCESS:
         raise ItmError(rtn, warnings=warnings)
     A_fs = core.free_space_loss(d, f_mhz)
     iv = IntermediateValues(tuple(theta_hzn), tuple(d_hzn), tuple(h_e), N_s, delta_h, A_ref, A_fs, d__km,
                             propmode)
-    return _Geometry(A_ref, A_fs, warnings, h_e, delta_h, d, iv, theta_geo)
+    return _Geometry(A_ref, A_fs, warnings, h_e, delta_h, d, iv, theta_geo, _extra_bits(undefined, p))
 
 
 def itm_p2p_tls_ex(h_tx__meter, h_rx__meter, pfl, climate, N_0, f__mhz, pol, epsilon, sigma, mdvar, time,
@@ -211,21 +245,16 @@ def p2p(h_tx_m, h_rx_m, pfl, f_mhz, reliability, *, confidence=50.0, location=50
     """
     rel, conf, loc = np.broadcast_arrays(np.asarray(reliability, float), np.asarray(confidence, float),
                                          np.asarray(location, float))
-    for name, arr, code in (("reliability", rel, ERROR__INVALID_RELIABILITY),
-                            ("confidence", conf, ERROR__INVALID_CONFIDENCE)):
-        if not np.all(np.isfinite(arr)):
-            raise ItmError("python:NonFiniteInput", f"{name} holds a NaN or infinite value")
-        if np.any((arr <= 0) | (arr >= 100)):
-            raise ItmError(code)
-    if np.any((loc <= 0) | (loc >= 100)) or not np.all(np.isfinite(loc)):
-        raise ItmError(1004)
     g = _p2p_geometry(float(h_tx_m), float(h_rx_m), pfl, int(climate), float(N_0), float(f_mhz),
-                      int(polarization), float(epsilon), float(sigma), int(mdvar), 50.0, 50.0, 50.0)
+                      int(polarization), float(epsilon), float(sigma), int(mdvar), 50.0, 50.0, 50.0,
+                      after_validate=lambda: _check_percentages(rel, conf, loc))
     V, extreme = variability_array(rel, loc, conf, g.h_e, g.delta_h, float(f_mhz), g.d, g.A_ref, int(climate),
                                    int(mdvar))
     loss = V + g.A_fs
-    warnings = np.where(extreme, g.warnings | WARN__EXTREME_VARIABILITIES, g.warnings)
+    base = g.warnings | g.extra_bits
+    warnings = np.where(extreme, base | WARN__EXTREME_VARIABILITIES, base)
     validity_check(warnings, g.iv.d__km, validity)
     if not return_info:
         return loss
-    return loss, {"intermediate": g.iv, "warnings": warnings, "mode": g.iv.mode}
+    return loss, {"intermediate": g.iv, "warnings": warnings, "mode": g.iv.mode,
+                  "A_ref_undefined": bool(g.extra_bits & WARN__A_REF_UNDEFINED)}

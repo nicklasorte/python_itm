@@ -568,6 +568,16 @@ def troposcatter_loss(d__meter, theta_hzn, d_hzn__meter, h_e__meter, a_e__meter,
 def longley_rice(theta_hzn, f__mhz, Z_g, d_hzn__meter, h_e__meter, gamma_e, N_s, delta_h__meter, h__meter,
                  d__meter, mode):
     """LongleyRice.cpp. Returns (rtn, A_ref__db, warnings, propmode)."""
+    return longley_rice_ex(theta_hzn, f__mhz, Z_g, d_hzn__meter, h_e__meter, gamma_e, N_s, delta_h__meter,
+                           h__meter, d__meter, mode)[:4]
+
+
+def longley_rice_ex(theta_hzn, f__mhz, Z_g, d_hzn__meter, h_e__meter, gamma_e, N_s, delta_h__meter, h__meter,
+                    d__meter, mode):
+    """LongleyRice.cpp, plus a flag: True when the reference attenuation is NaN
+    before the final MAX (an out-of-domain smooth-earth term), which the C++
+    MAX macro turns into 0 (matlab_itm's A_ref_undefined).
+    Returns (rtn, A_ref__db, warnings, propmode, A_ref_undefined)."""
     warnings = 0
     a_e = 1 / gamma_e
     d_hzn_s = [sqrt(2.0 * h_e__meter[0] * a_e), sqrt(2.0 * h_e__meter[1] * a_e)]
@@ -589,15 +599,15 @@ def longley_rice(theta_hzn, f__mhz, Z_g, d_hzn__meter, h_e__meter, gamma_e, N_s,
         warnings |= WARN__RX_HORIZON_DISTANCE_2
 
     if N_s < 150:
-        return ERROR__SURFACE_REFRACTIVITY_SMALL, 0.0, warnings, 0
+        return ERROR__SURFACE_REFRACTIVITY_SMALL, 0.0, warnings, 0, False
     if N_s > 400:
-        return ERROR__SURFACE_REFRACTIVITY_LARGE, 0.0, warnings, 0
+        return ERROR__SURFACE_REFRACTIVITY_LARGE, 0.0, warnings, 0, False
     if N_s < 250:
         warnings |= WARN__SURFACE_REFRACTIVITY
     if a_e < 4000000 or a_e > 13333333:
-        return ERROR__EFFECTIVE_EARTH, 0.0, warnings, 0
+        return ERROR__EFFECTIVE_EARTH, 0.0, warnings, 0, False
     if Z_g.real <= abs(Z_g.imag):
-        return ERROR__GROUND_IMPEDANCE, 0.0, warnings, 0
+        return ERROR__GROUND_IMPEDANCE, 0.0, warnings, 0, False
 
     ae2f = pow_(a_e * a_e / f__mhz, 1.0 / 3.0)
     d_3 = MAX(d_sML, d_ML + 5.0 * ae2f)
@@ -672,5 +682,6 @@ def longley_rice(theta_hzn, f__mhz, Z_g, d_hzn__meter, h_e__meter, gamma_e, N_s,
         else:
             A_ref = M_d * d__meter + A_d0
             propmode = MODE__DIFFRACTION
+    undefined = A_ref != A_ref
     A_ref = MAX(A_ref, 0.0)
-    return SUCCESS, A_ref, warnings, propmode
+    return SUCCESS, A_ref, warnings, propmode, undefined

@@ -35,11 +35,10 @@ def check(wbits, d_km, mode: str = "error") -> None:
     bad = (w & DIST_BITS) != 0
     if bad.any():
         km = d[bad] if d.size == w.size else d
-        msg = (f"ITM is valid for paths of 1 to 2000 km; path length is {km[0]:.3g} km. "
-               'Set validity="warn" to compute anyway.')
+        msg = f"ITM is valid for paths of 1 to 2000 km; path length is {km[0]:.3g} km."
         if mode == "error":
-            raise ItmError("itm:validity:Distance", msg)
-        _warnings.warn(msg, ItmCaution, stacklevel=3)
+            raise ItmError("itm:validity:Distance", msg + ' Set validity="warn" to compute anyway.')
+        _warnings.warn(msg + ' Computed anyway (validity="warn").', ItmCaution, stacklevel=3)
     rest = int(np.bitwise_or.reduce(w)) & ~DIST_BITS & ~HORIZON_BITS
     if rest:
         lines = [f"  {m}" for b, m in WARNING_MESSAGES.items() if rest & b]

@@ -13,9 +13,9 @@ import warnings as _warnings
 import numpy as np
 
 from . import geodesic, lookups, terrain
-from .constants import WARN__EXTREME_VARIABILITIES
+from .constants import WARN__A_REF_UNDEFINED, WARN__EXTREME_VARIABILITIES
 from .errors import ItmError
-from .p2p import _p2p_geometry
+from .p2p import _check_percentages, _p2p_geometry
 from .validity import check as validity_check
 from .variability import variability_array
 
@@ -44,6 +44,18 @@ def _as_links(a, name):
     if np.any(np.abs(a[:, 0]) > 90):
         raise ItmError("itm:InvalidLatitude", "latitude must be within -90 to 90 degrees")
     return a
+
+
+def _per_link(v, n, name):
+    """None, a scalar, or one value per link (matlab_itm expand) -> a list of n (RT-23)."""
+    if v is None:
+        return [None] * n
+    a = np.ravel(np.asarray(v, dtype=float))
+    if a.size == 1:
+        return [float(a[0])] * n
+    if a.size != n:
+        raise ItmError("itm:SizeMismatch", f"{name} must be a scalar or have one value per link ({n})")
+    return [float(x) for x in a]
 
 
 def mode_code_122(d_m, d_hzn_m, propmode) -> int:
@@ -102,6 +114,8 @@ def pathloss(tx, rx, f_mhz, reliability, *, confidence=50.0, polarization="verti
     txa = np.broadcast_to(txa, (n, 3))
     rxa = np.broadcast_to(rxa, (n, 3))
     pol = _parse_polarization(polarization)
+    climates = _per_link(climate, n, "climate")
+    n0s = _per_link(N_0, n, "N_0")
     rel, conf = np.broadcast_arrays(np.asarray(reliability, float), np.asarray(confidence, float))
     shape = rel.shape
     if pfl is not None:
@@ -115,7 +129,7 @@ def pathloss(tx, rx, f_mhz, reliability, *, confidence=50.0, polarization="verti
     for k in range(n):
         try:
             info = _one_link(txa[k], rxa[k], float(f_mhz), rel, conf, pol, float(epsilon), float(sigma), int(mdvar),
-                             climate, climate_rule, N_0, None if pfl is None else pfls[k], spacing_m, max_points,
+                             climates[k], climate_rule, n0s[k], None if pfl is None else pfls[k], spacing_m, max_points,
                              terrain_source, terrain_dir, download)
         except ItmError as e:
             if on_error == "raise":
@@ -171,24 +185,20 @@ def _one_link(tx, rx, f_mhz, rel, conf, pol, epsilon, sigma, mdvar, climate, cli
             clim = min(int(lookups.radio_climate(tx[0], tx[1])), int(lookups.radio_climate(rx[0], rx[1])))
         clim_src = "ITU-R P.617 (path midpoint)"
     else:
-        clim, clim_src = int(climate), "user"
+        clim, clim_src = int(climate), "user"   # per-link value from _per_link
     if N_0 is None:
         n0 = float(lookups.surface_refractivity(lat_mid, lon_mid))
         n0_src = "ITU-R P.452 N050 (path midpoint)"
     else:
         n0, n0_src = float(N_0), "user"
-    for name, arr, code in (("reliability", rel, 1007), ("confidence", conf, 1006)):
-        if not np.all(np.isfinite(arr)):
-            raise ItmError("python:NonFiniteInput", f"{name} holds a NaN or infinite value")
-        if np.any((arr <= 0) | (arr >= 100)):
-            raise ItmError(code)
     g = _p2p_geometry(float(tx[2]), float(rx[2]), pfl, clim, n0, f_mhz, pol, epsilon, sigma, mdvar, 50.0, 50.0,
-                      50.0)
+                      50.0, after_validate=lambda: _check_percentages(rel, conf, 50.0))
     V, extreme = variability_array(rel, 50.0, conf, g.h_e, g.delta_h, f_mhz, g.d, g.A_ref, clim, mdvar)
     L = V + g.A_fs
     if not np.all(np.isfinite(L)):
         raise ItmError("itm:NonFiniteLoss", "ITM returned a non-finite loss; check the inputs and profile")
-    wb = np.where(extreme, g.warnings | WARN__EXTREME_VARIABILITIES, g.warnings)
+    base = g.warnings | g.extra_bits
+    wb = np.where(extreme, base | WARN__EXTREME_VARIABILITIES, base)
     iv = g.iv
     return {
         "_loss": L,
@@ -198,4 +208,5 @@ def _one_link(tx, rx, f_mhz, rel, conf, pol, epsilon, sigma, mdvar, climate, cli
         "mode_name": MODE_NAMES.get(iv.mode, ""), "mode_code": mode_code_122(g.d, iv.d_hzn__meter, iv.mode),
         "warnings": wb, "climate": clim, "climate_source": clim_src, "N_0": n0, "N_0_source": n0_src,
         "midpoint_deg": (lat_mid, lon_mid), "pfl": pfl, "profile": profile, "intermediate": iv,
+        "A_ref_undefined": bool(g.extra_bits & WARN__A_REF_UNDEFINED),
     }

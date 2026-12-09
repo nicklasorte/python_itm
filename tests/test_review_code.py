@@ -247,9 +247,10 @@ def test_matlab_validity_flags():
     assert int(info["warnings"]) & 0x10000
     with pytest.warns(ItmCaution, match="Reference attenuation is undefined"):
         python_itm.p2p(7.142124940848028, 5.270494449116833, pfl, 38.67958128258892, 50, validity="warn", **kw)
-    # Terrain above 9000 m: a units error, flagged 0x20000.
-    tall = [200.0, 50.0] + [9500.0] * 201
-    _, info = python_itm.p2p(30, 10, tall, 2700, 50, validity="off", return_info=True)
+    # Terrain below -500 m: a units or no-data error, flagged 0x20000. (Terrain above
+    # 9000 m drives N_s = N_0 exp(-h/9460) below 150, which is NTIA error 1021 first.)
+    deep = [200.0, 50.0] + [-600.0] * 201
+    _, info = python_itm.p2p(30, 10, deep, 2700, 50, validity="off", return_info=True)
     assert int(info["warnings"]) & 0x20000
 
 

@@ -22,6 +22,7 @@ import json
 import math
 import os
 import tempfile
+import threading
 import urllib.error
 import urllib.request
 from collections import OrderedDict
@@ -102,7 +103,11 @@ def _in_tile_list(source: str, name: str, terrain_dir: Path, download: bool) -> 
     return name[:-4] in _tile_lists[source]
 
 
-def _download(url: str, target: Path) -> None:
+def _download(url: str, target: Path, validate: bool = False) -> None:
+    """Download to a temporary file and publish it atomically (first writer wins).
+
+    With validate=True the file must open as a GeoTIFF before it's published,
+    so a proxy or captive-portal page never poisons the cache (RT-17)."""
     target.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=target.parent, suffix=".part")
     try:
@@ -112,11 +117,27 @@ def _download(url: str, target: Path) -> None:
                 if not chunk:
                     break
                 f.write(chunk)
-        os.replace(tmp, target)                     # atomic: first writer wins
+        if validate:
+            _check_geotiff(Path(tmp), url)
+        os.replace(tmp, target)
     except BaseException:
         if os.path.exists(tmp):
             os.remove(tmp)
         raise
+
+
+def _check_geotiff(path: Path, label) -> None:
+    try:
+        import tifffile
+
+        with tifffile.TiffFile(path) as tf:
+            tags = tf.pages[0].tags
+            if "ModelPixelScaleTag" not in tags or "ModelTiepointTag" not in tags:
+                raise ValueError("no georeferencing tags")
+    except ItmError:
+        raise
+    except Exception as e:  # noqa: BLE001 - any failure means not a usable tile
+        raise ItmError("terrain:BadTile", f"{label} is not a readable GeoTIFF tile: {e}") from e
 
 
 _resolved: dict = {}
@@ -151,16 +172,16 @@ def get_tile(source: str, tile_lat: int, tile_lon: int, terrain_dir=None, downlo
             else:
                 for attempt in range(3):
                     try:
-                        _download(url, file)
+                        _download(url, file, validate=True)
                         result = file
                         break
                     except urllib.error.HTTPError as e:
-                        if e.code in (403, 404):        # S3 answers 403 for a missing key
+                        if e.code == 404:               # no tile here (matlab_itm: 404 only)
                             file.parent.mkdir(parents=True, exist_ok=True)
                             Path(str(file) + ".404").touch()
                             result = None
                             break
-                        if attempt == 2:
+                        if attempt == 2:                # 403 and others: retryable, never a marker (RT-13)
                             raise ItmError("terrain:DownloadFailed", f"downloading {url} failed: {e}") from e
                     except OSError as e:
                         if attempt == 2:
@@ -190,20 +211,26 @@ def read_tile(path) -> Tile:
         raise ItmError("python:MissingDependency",
                        'automatic terrain needs tifffile and imagecodecs: pip install "python_itm[terrain]"') from e
     path = Path(path)
-    with tifffile.TiffFile(path) as tf:
-        page = tf.pages[0]
-        try:
-            z = page.asarray().astype(np.float32, copy=False)
-        except ValueError as e:
-            raise ItmError("terrain:BadTile", f"can't decode {path}: {e} "
-                           '(pip install imagecodecs for compressed tiles)') from e
-        tags = page.tags
-        scale = tags["ModelPixelScaleTag"].value
-        tie = tags["ModelTiepointTag"].value
-        nodata = tags.get("GDAL_NODATA")
-        nodata = None if nodata is None else nodata.value
-        geokeys = tags.get("GeoKeyDirectoryTag")
-        geokeys = None if geokeys is None else tuple(geokeys.value)
+    try:
+        with tifffile.TiffFile(path) as tf:
+            page = tf.pages[0]
+            try:
+                z = page.asarray().astype(np.float32, copy=False)
+            except ValueError as e:
+                raise ItmError("terrain:BadTile", f"can't decode {path}: {e} "
+                               '(pip install imagecodecs for compressed tiles)') from e
+            tags = page.tags
+            scale = tags["ModelPixelScaleTag"].value
+            tie = tags["ModelTiepointTag"].value
+            nodata = tags.get("GDAL_NODATA")
+            nodata = None if nodata is None else nodata.value
+            geokeys = tags.get("GeoKeyDirectoryTag")
+            geokeys = None if geokeys is None else tuple(geokeys.value)
+    except ItmError:
+        raise
+    except Exception as e:  # noqa: BLE001 - not a GeoTIFF, truncated, or missing tags (RT-17)
+        raise ItmError("terrain:BadTile", f"{path} is not a readable GeoTIFF tile ({e}); delete it to "
+                       "download it again") from e
     keys = {}
     if geokeys is not None:
         g = geokeys
@@ -282,9 +309,12 @@ BILINEAR = _bilinear_matlab_single
 
 
 class _TileCache:
+    """Least-recently-used cache of decoded tiles, safe to share between threads (RT-16)."""
+
     def __init__(self):
         self.items: OrderedDict = OrderedDict()
         self.bytes = 0
+        self._lock = threading.Lock()
 
     def limit(self) -> float:
         try:
@@ -295,16 +325,21 @@ class _TileCache:
 
     def get(self, path: Path, sidecar_dir: Path) -> Tile:
         key = str(path)
-        if key in self.items:
-            self.items.move_to_end(key)
-            return self.items[key]
-        tile = _load_with_sidecar(path, sidecar_dir)
-        self.items[key] = tile
-        self.bytes += tile.z.nbytes
-        while self.bytes > self.limit() and len(self.items) > 1:
-            _, old = self.items.popitem(last=False)
-            self.bytes -= old.z.nbytes
-        return tile
+        with self._lock:
+            if key in self.items:
+                self.items.move_to_end(key)
+                return self.items[key]
+        tile = _load_with_sidecar(path, sidecar_dir)          # decode outside the lock
+        with self._lock:
+            if key in self.items:                              # another thread loaded it meanwhile
+                self.items.move_to_end(key)
+                return self.items[key]
+            self.items[key] = tile
+            self.bytes += tile.z.nbytes
+            while self.bytes > self.limit() and len(self.items) > 1:
+                _, old = self.items.popitem(last=False)
+                self.bytes -= old.z.nbytes
+            return tile
 
 
 _cache = _TileCache()

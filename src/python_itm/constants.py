@@ -97,6 +97,9 @@ WARN__TX_HORIZON_DISTANCE_2 = 0x0800
 WARN__RX_HORIZON_DISTANCE_2 = 0x1000
 WARN__EXTREME_VARIABILITIES = 0x2000
 WARN__SURFACE_REFRACTIVITY = 0x4000
+# matlab_itm additions (not NTIA bits; never set by the NTIA entry points)
+WARN__A_REF_UNDEFINED = 0x10000
+WARN__TERRAIN_HEIGHTS = 0x20000
 
 WARNING_MESSAGES = {
     0x0001: "TX terminal height is near its limits (outside 1-1000 m)",
@@ -114,6 +117,10 @@ WARNING_MESSAGES = {
     0x1000: "RX horizon distance is over 3 times the smooth-earth horizon distance",
     0x2000: "a variability percentage is far in the tail of its distribution",
     0x4000: "internally computed surface refractivity is small; use the result with care",
+    0x10000: ("Reference attenuation is undefined for this path, so the loss is free space plus "
+              "variability, as in the NTIA C++"),
+    0x20000: ("Terrain profile has heights below -500 m or above 9000 m, outside any terrain on Earth; "
+              "check the profile units and source"),
 }
 
 

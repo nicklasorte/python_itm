@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import csv
 import math
+import os
+import platform
 import subprocess
 import sys
 from pathlib import Path
@@ -17,9 +19,17 @@ FIX = TESTS / "fixtures"
 sys.path.insert(0, str(REPO / "src"))
 sys.path.insert(0, str(TESTS))
 
-# PLAN.md "Tolerances"
-TOL_LOSS_DB = 1e-9          # absolute, dB
-TOL_INTERMEDIATE = 1e-9     # times max(1, |expected|)
+# Offline tests need the ITU maps: use matlab_itm's copy (CLAUDE.md has builders
+# clone it next to this repository) unless a maps folder is already set (RT-18).
+_MAPS = REPO.parent / "matlab_itm" / "data"
+if "PYTHON_ITM_MAPS_DIR" not in os.environ and (_MAPS / "TropoClim.txt").is_file() and (_MAPS / "N050.TXT").is_file():
+    os.environ["PYTHON_ITM_MAPS_DIR"] = str(_MAPS)
+
+# PLAN.md "Tolerances". The references were made on x86-64 Linux, where the
+# port is bit-exact, so comparisons with the C++ require equality there (RT-19).
+EXACT = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
+TOL_LOSS_DB = 0.0 if EXACT else 1e-9          # absolute, dB
+TOL_INTERMEDIATE = 0.0 if EXACT else 1e-9     # times max(1, |expected|)
 TOL_PUBLISHED_DB = 0.005    # NTIA's 2-decimal published values
 
 
