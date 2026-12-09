@@ -29,13 +29,15 @@ at this repository.
 
 1. When the stage's check passes, Claude commits and updates the table
    below. Start the next stage the same way. S5 and S6 can run in parallel
-   with S1 to S4.
+   with S1 to S4. S0b needs a person with MATLAB; S4, S6, and S7 can't
+   pass until it's done.
 
 ## Stage status
 
 | Stage | What it builds | Status | Commit |
 | --- | --- | --- | --- |
 | S0 | Scaffold, reference data, C++ oracle, failing tests | Not started | |
+| S0b | MATLAB exports (run by Nick, needs MATLAB R2025b) | Not started | |
 | S1 | Point-to-point core | Not started | |
 | S2 | Area mode | Not started | |
 | S3 | Fuzz against the C++ | Not started | |

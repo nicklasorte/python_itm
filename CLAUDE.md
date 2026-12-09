@@ -11,8 +11,9 @@ plan is in `PLAN.md`. Read it before any work.
      `62168e6`.
    - `git clone https://github.com/nicklasorte/matlab_itm ../matlab_itm`,
      then check out `a59880a`.
-1. Confirm which stages already pass: run `pytest -m "not slow"` and read
-   the status table in `README.md`.
+1. Confirm which stages already pass: run
+   `pytest -m "not slow and not online"` and read the status table in
+   `README.md`.
 1. Write the stage's pass condition as a test before the code, commit it,
    and run it once to show that it fails.
 
@@ -23,8 +24,15 @@ plan is in `PLAN.md`. Read it before any work.
   `PLAN.md`. Where the two disagree, the C++ wins; report the difference.
 - Keep one Python function per NTIA function, with NTIA's names in
   snake_case and the C++ file named in the docstring.
-- Change only the files that the stage lists. Never edit
-  `tests/reference/`; it's copied from matlab_itm and checked by hash.
+- Change only the files that the stage lists. Never edit or add files in
+  `tests/reference/`; it's copied from matlab_itm and checked by hash. Put
+  anything this repository makes in `tests/fixtures/`.
+- You can't run MATLAB. Checks that need `tests/fixtures/matlab/` wait for
+  stage S0b, which Nick runs. Build those stages, leave the MATLAB checks
+  failing, and don't mark the stage done.
+- Follow the floating-point rules in `PLAN.md` literally, in particular:
+  no `numpy.float32` in `compute_delta_h`, no `sum()` or `numpy.sum` in the
+  core, and `pow(x, 2)` becomes `x*x`.
 - Try a stage at most three times. If the check still fails, stop and
   report it in the format in `PLAN.md`.
 
