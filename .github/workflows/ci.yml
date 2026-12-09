@@ -8,7 +8,11 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # Pinned: the reference files were made with glibc 2.39 and g++ 13 (Ubuntu
+    # 24.04). ubuntu-latest moved to glibc 2.43 and g++ 15, where the compiled
+    # C++ itself and libm move results by 1 ulp (diagnosed with
+    # tests/oracle/diag.py, run 48292232502).
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,7 +31,7 @@ jobs:
         run: |
           python tests/oracle/diag.py
           g++ --version | head -1; ldd --version | head -1
-          objdump -T tests/oracle/libitm.so | grep -E " (exp|log|log10|pow|sqrt|sin|cos)\b" || true
+          objdump -T $(find tests/oracle -name 'libitm*.so' | head -1) | grep -E " (exp|log|log10|pow|sqrt|sin|cos)\b" || true
           objdump -T $(python -c "import math; print(math.__file__)" 2>/dev/null) 2>/dev/null | grep -E " (exp|log|log10|pow)\b" || echo "math is built in to the interpreter"
           objdump -T $(readlink -f $(which python)) | grep -E " (exp|log|log10|pow)\b" | head
       - name: Tests (under a virtual display, so the self-test window test runs)
