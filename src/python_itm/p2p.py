@@ -63,11 +63,15 @@ def _check_finite(**values):
 def _as_pfl(pfl) -> list:
     """Check a PFL as matlab_itm validate_profile does (RT-15): integer np >= 1,
     spacing > 0, exactly np + 3 elements, all finite."""
-    p = [float(v) for v in pfl]
-    if len(p) < 3:
+    try:
+        arr = np.asarray(pfl, dtype=float).ravel()
+    except (TypeError, ValueError) as e:
+        raise ItmError("python:BadProfile", f"pfl must be numbers: {e}") from None
+    if arr.size < 3:
         raise ItmError("python:BadProfile", "pfl must be [np, xi_m, z_0, ..., z_np]")
-    if not all(math.isfinite(v) for v in p):
+    if not np.isfinite(arr).all():
         raise ItmError("python:NonFiniteInput", "pfl holds a NaN or infinite value")
+    p = arr.tolist()
     if p[0] != int(p[0]) or p[0] < 1:
         raise ItmError("python:BadProfile", f"pfl[0] (the number of intervals) must be a whole number >= 1, got {p[0]!r}")
     if not p[1] > 0:
@@ -92,8 +96,10 @@ def _check_percentages(rel, conf, loc):
 def _extra_bits(undefined: bool, pfl=None) -> int:
     """matlab_itm's two extra flags (RT-21); not NTIA bits."""
     bits = WARN__A_REF_UNDEFINED if undefined else 0
-    if pfl is not None and any(z < -500 or z > 9000 for z in pfl[2:]):
-        bits |= WARN__TERRAIN_HEIGHTS
+    if pfl is not None:
+        z = np.asarray(pfl[2:], dtype=float)
+        if z.size and (z.min() < -500 or z.max() > 9000):
+            bits |= WARN__TERRAIN_HEIGHTS
     return bits
 
 
@@ -127,9 +133,8 @@ def _p2p_geometry(h_tx, h_rx, pfl, climate, N_0, f_mhz, pol, epsilon, sigma, mdv
     d__km = (p[0] * p[1]) / 1000
     np_ = int(p[0])
     p10 = int(0.1 * np_)
-    h_sys = 0.0
-    for i in range(p10, np_ - p10 + 1):
-        h_sys += p[i + 2]
+    # C++: h_sys = 0; for (i = p10; i <= np - p10; i++) h_sys += pfl[i + 2]; in that order.
+    h_sys = float(np.add.accumulate(np.asarray(p[p10 + 2:np_ - p10 + 3], dtype=float))[-1])
     h_sys = h_sys / (np_ - 2 * p10 + 1)
     Z_g, gamma_e, N_s = core.initialize_point_to_point(f_mhz, h_sys, N_0, pol, epsilon, sigma)
     h = (h_tx, h_rx)

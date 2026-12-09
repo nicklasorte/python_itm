@@ -14,6 +14,8 @@ from __future__ import annotations
 import cmath
 import math
 
+import numpy as np
+
 from .constants import (
     ERROR__EFFECTIVE_EARTH,
     ERROR__EPSILON,
@@ -222,31 +224,40 @@ def initialize_area(site_criteria, gamma_e, delta_h__meter, h__meter):
 # --- Terrain: FindHorizons, ComputeDeltaH, LinearLeastSquaresFit, QuickPfl --
 
 def find_horizons(pfl, a_e__meter, h__meter):
-    """FindHorizons.cpp. Returns (theta_hzn, d_hzn__meter)."""
+    """FindHorizons.cpp. Returns (theta_hzn, d_hzn__meter).
+
+    Vectorized without changing a bit: d_tx and d_rx are running sums in
+    the C++ order (np.add.accumulate adds strictly in sequence), every
+    angle is the same IEEE expression elementwise, and the C++ loop's
+    strict ">" keeps the first maximum, which np.argmax returns.
+    pfl may be a list or a float64 numpy array (profile points finite,
+    spacing > 0, as p2p's checks guarantee).
+    """
     np_ = int(pfl[0])
-    xi = pfl[1]
-    d__meter = pfl[0] * pfl[1]
-    z_tx = pfl[2] + h__meter[0]
-    z_rx = pfl[np_ + 2] + h__meter[1]
+    xi = float(pfl[1])
+    d__meter = float(pfl[0]) * xi
+    z_tx = float(pfl[2]) + h__meter[0]
+    z_rx = float(pfl[np_ + 2]) + h__meter[1]
     two_ae = 2 * a_e__meter
     theta0 = div(z_rx - z_tx, d__meter) - div(d__meter, two_ae)
     theta1 = -div(z_rx - z_tx, d__meter) - div(d__meter, two_ae)
     d0 = d__meter
     d1 = d__meter
-    d_tx = 0.0
-    d_rx = d__meter
-    for i in range(1, np_):
-        d_tx = d_tx + xi
-        d_rx = d_rx - xi
-        z = pfl[i + 2]
-        theta_tx = div(z - z_tx, d_tx) - div(d_tx, two_ae)
-        theta_rx = -div(z_rx - z, d_rx) - div(d_rx, two_ae)
-        if theta_tx > theta0:
-            theta0 = theta_tx
-            d0 = d_tx
-        if theta_rx > theta1:
-            theta1 = theta_rx
-            d1 = d_rx
+    if np_ > 1:
+        steps = np.full(np_ - 1, xi)
+        d_tx = np.add.accumulate(steps)                              # 0.0 + xi + xi + ...
+        d_rx = np.add.accumulate(np.concatenate(([d__meter], -steps)))[1:]   # d - xi - xi ...
+        z = np.asarray(pfl[3:np_ + 2], dtype=float)
+        theta_tx = (z - z_tx) / d_tx - d_tx / two_ae
+        theta_rx = -((z_rx - z) / d_rx) - d_rx / two_ae
+        k = int(np.argmax(theta_tx))
+        if theta_tx[k] > theta0:
+            theta0 = float(theta_tx[k])
+            d0 = float(d_tx[k])
+        k = int(np.argmax(theta_rx))
+        if theta_rx[k] > theta1:
+            theta1 = float(theta_rx[k])
+            d1 = float(d_rx[k])
     return [theta0, theta1], [d0, d1]
 
 
@@ -263,14 +274,15 @@ def linear_least_squares_fit(pfl, d_start, d_end):
     mid_shifted_end = i_end + mid_shifted_index
     sum_y = 0.5 * (pfl[i_start + 2] + pfl[i_end + 2])
     scaled_sum_y = 0.5 * (pfl[i_start + 2] - pfl[i_end + 2]) * mid_shifted_index
-    i = 2
-    while i <= x_length:
-        i_start += 1
-        mid_shifted_index += 1
-        y = pfl[i_start + 2]
-        sum_y += y
-        scaled_sum_y += y * mid_shifted_index
-        i += 1
+    # C++: for (i = 2; i <= x_length; i++) { i_start++; mid++; sum += y; scaled += y * mid; }
+    count = int(x_length) - 1 if x_length >= 2 else 0
+    if count > 0:
+        y = np.asarray(pfl[i_start + 3:i_start + 3 + count], dtype=float)
+        # mid takes the values mid0 + 1, mid0 + 2, ...: half-integers, so mid0 + k is exact,
+        # the same as repeated increments.
+        mids = mid_shifted_index + np.arange(1, count + 1, dtype=float)
+        sum_y = float(np.add.accumulate(np.concatenate(([sum_y], y)))[-1])
+        scaled_sum_y = float(np.add.accumulate(np.concatenate(([scaled_sum_y], y * mids)))[-1])
     sum_y = div(sum_y, x_length)
     scaled_sum_y = div(scaled_sum_y * 12.0, (x_length * x_length + 2.0) * x_length)
     fit_y1 = sum_y - scaled_sum_y * mid_shifted_end

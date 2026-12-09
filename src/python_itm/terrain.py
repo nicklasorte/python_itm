@@ -404,8 +404,14 @@ def elevation(lat_deg, lon_deg, source: str = "auto", terrain_dir=None, download
             break
         tlat = np.minimum(np.floor(lat[todo]), 89).astype(int)
         tlon = np.minimum(np.floor(lon[todo]), 179).astype(int)
-        keys, which = np.unique(np.stack([tlat, tlon], axis=1), axis=0, return_inverse=True)
-        which = np.asarray(which).ravel()
+        # One integer per 1-degree tile; sorting it gives the same (lat, lon) order
+        # as np.unique(axis=0), at a fraction of the cost.
+        code = (tlat + 90) * 360 + (tlon + 180)
+        if code.size and code.min() == code.max():
+            ucode, which = code[:1], np.zeros(code.size, dtype=np.intp)
+        else:
+            ucode, which = np.unique(code, return_inverse=True)
+        keys = [(int(c) // 360 - 90, int(c) % 360 - 180) for c in ucode]
         for k, (a, b) in enumerate(keys):
             path = get_tile(s, int(a), int(b), terrain_dir, download)
             if path is None:
