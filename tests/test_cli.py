@@ -1,6 +1,7 @@
 """S8: python -m python_itm gives the same numbers as the API (PLAN.md, S8)."""
 
 import json
+import os
 import subprocess
 import sys
 
@@ -11,8 +12,8 @@ from conftest import REPO
 
 
 def cli(*args):
-    r = subprocess.run([sys.executable, "-m", "python_itm", *args], capture_output=True, text=True, cwd=REPO,
-                       env={"PYTHONPATH": str(REPO / "src"), "PATH": "/usr/bin:/bin", "HOME": str(REPO.parent)})
+    env = dict(os.environ, PYTHONPATH=str(REPO / "src"))
+    r = subprocess.run([sys.executable, "-m", "python_itm", *args], capture_output=True, text=True, cwd=REPO, env=env)
     return r
 
 
