@@ -12,4 +12,5 @@ SHA-256 values every time they load (`python_itm.lookups.MAP_SHA256`).
 These are the files the WInnForum CBRS reference model and matlab_itm use.
 ITU-R Recommendations and their data are free to download from the ITU;
 they're included here so the package works offline, as Nick decided on
-2026-12-08.
+2026-12-08. The ITU publication pages say "All rights reserved"; Nick
+reviewed that and decided on 2026-12-09 to keep the files in the package.
