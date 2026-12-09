@@ -302,7 +302,7 @@ rest of the package by pointing Claude at this repository.
 | S6 | Geodesic profile and terrain | Done: 6/6, profiles match MATLAB | `df53d98` |
 | S7 | Automatic path loss | Done, check re-registered (knife edge; see PLAN.md) | `27283a0` |
 | S8 | CLI and Claude skill | Done: 6/6, fresh install | `50494c5` |
-| S9 | Independent review | Done: ship with fixes; 11 findings (RT-13 to RT-23) fixed, see `reviews/red-team/2026-12-08-code.md` | `FIXCOMMIT` |
+| S9 | Independent review | Done: ship with fixes; 11 findings (RT-13 to RT-23) fixed, see `reviews/red-team/2026-12-08-code.md` | `44e9cb4` |
 
 ## Credits and changes from NTIA's code
 
