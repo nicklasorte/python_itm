@@ -158,8 +158,15 @@ def variability(time, location, situation, h_e, delta_h, f_mhz, d_m, A_ref, clim
 def _inv_ccdf_array(q):
     q = np.asarray(q, dtype=float)
     x = np.where(q > 0.5, 1.0 - q, q)
+    # libm log per element, as the C++ calls it: numpy's SIMD log differs from
+    # libm in the last bit for about 1 value in 2,000 (more on AVX-512 CPUs).
+    # np.sqrt is IEEE correctly rounded, so it matches std::sqrt.
+    # Broadcast grids repeat values, so take the log of each distinct value once.
+    u, inv = np.unique(x.ravel(), return_inverse=True)
+    logu = np.array([math.log(v) if v > 0.0 else (-math.inf if v == 0.0 else math.nan) for v in u], dtype=float)
+    logx = logu[np.ravel(inv)].reshape(x.shape)
     with np.errstate(divide="ignore", invalid="ignore"):
-        T = np.sqrt(-2.0 * np.log(x))
+        T = np.sqrt(-2.0 * logx)
     zeta = ((_C2 * T + _C1) * T + _C0) / (((_D3 * T + _D2) * T + _D1) * T + 1.0)
     Q = T - zeta
     return np.where(q > 0.5, -Q, Q)

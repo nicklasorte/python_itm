@@ -23,9 +23,40 @@ sys.path.insert(0, str(TESTS))
 
 # PLAN.md "Tolerances". The references were made on x86-64 Linux, where the
 # port is bit-exact, so comparisons with the C++ require equality there (RT-19).
+#
+# Two kinds of comparison:
+# - Python vs. the C++ oracle compiled on this machine: both call this machine's
+#   libm, so they agree exactly on x86-64 Linux (EXACT, TOL_LOSS_DB).
+# - Python or the oracle vs. the stored reference files: those were made on one
+#   machine, and glibc picks different exp/log/pow code for different CPUs
+#   (GitHub's runners give results 1 ulp apart). They're exact only where this
+#   machine's libm gives the reference machine's bits (REF_LIBM, TOL_REF_DB).
 EXACT = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
 TOL_LOSS_DB = 0.0 if EXACT else 1e-9          # absolute, dB
 TOL_INTERMEDIATE = 0.0 if EXACT else 1e-9     # times max(1, |expected|)
+
+
+def libm_fingerprint() -> str:
+    """SHA-256 (12 hex digits) of the libm functions ITM calls, on 20,000 fixed inputs."""
+    import cmath
+    import hashlib
+    import struct
+
+    h = hashlib.sha256()
+    x = 0.5
+    for _ in range(20000):
+        x = (x * 3.9 * (1.0 - x)) % 1.0 or 0.5            # logistic map: deterministic, spread over (0, 1)
+        a, b = x * 60.0 - 30.0, x * 1e5 + 1e-6
+        vals = (math.exp(a), math.log(b), math.log10(b), math.pow(b, 0.37), math.pow(x, 1.7), math.sin(a),
+                math.cos(a), math.sqrt(b), cmath.sqrt(complex(a, b)).real, cmath.sqrt(complex(a, b)).imag)
+        h.update(struct.pack("<10d", *vals))
+    return h.hexdigest()[:12]
+
+
+REF_FINGERPRINT = (FIX / "libm_fingerprint.txt").read_text().split()[0]
+REF_LIBM = EXACT and libm_fingerprint() == REF_FINGERPRINT
+TOL_REF_DB = 0.0 if REF_LIBM else 1e-9            # vs. stored reference outputs
+TOL_REF_INTERMEDIATE = 0.0 if REF_LIBM else 1e-9
 TOL_PUBLISHED_DB = 0.005    # NTIA's 2-decimal published values
 
 
@@ -70,10 +101,10 @@ def check_against_expected(call, exp: dict, label: str) -> None:
     assert res.rtn == rtn, f"{label}: rtn {res.rtn}, expected {rtn}"
     assert res.warnings == int(exp["warnings"]), f"{label}: warnings {res.warnings:#x}, expected {int(exp['warnings']):#x}"
     assert res.intermediate.mode == int(exp["mode"]), f"{label}: mode {res.intermediate.mode}, expected {int(exp['mode'])}"
-    assert abs(res.A_db - exp["A_db"]) <= TOL_LOSS_DB, f"{label}: A_db {res.A_db!r}, expected {exp['A_db']!r}"
+    assert abs(res.A_db - exp["A_db"]) <= TOL_REF_DB, f"{label}: A_db {res.A_db!r}, expected {exp['A_db']!r}"
     got = intermediate_tuple(res.intermediate)
     for k in EXPECTED_FIELDS:
-        tol = (TOL_LOSS_DB if k in ("A_ref", "A_fs") else TOL_INTERMEDIATE * max(1.0, abs(exp[k])))
+        tol = (TOL_REF_DB if k in ("A_ref", "A_fs") else TOL_REF_INTERMEDIATE * max(1.0, abs(exp[k])))
         assert abs(got[k] - exp[k]) <= tol, f"{label}: {k} {got[k]!r}, expected {exp[k]!r}"
 
 

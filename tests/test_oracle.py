@@ -1,12 +1,10 @@
 """S0: the compiled NTIA C++ reproduces the stored reference outputs."""
 
-import platform
-
 import pytest
 
-from conftest import REF, read_csv, read_pfls
+from conftest import REF, REF_LIBM, read_csv, read_pfls
 
-EXACT = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
+EXACT = REF_LIBM      # the references are exact only on a libm that gives the reference machine's bits
 FIELDS = ["A_db", "A_ref", "A_fs", "d_km", "delta_h", "dh0", "dh1", "he0", "he1", "th0", "th1", "N_s"]
 
 

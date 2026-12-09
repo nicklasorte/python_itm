@@ -1,0 +1,1 @@
+2277a3c2f7d7  libm fingerprint of the machine that made tests/reference (x86-64, glibc 2.39, Intel Xeon @ 2.30GHz); see conftest.libm_fingerprint

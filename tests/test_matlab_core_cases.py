@@ -4,7 +4,7 @@ import math
 
 import pytest
 
-from conftest import FIX, REF, TOL_LOSS_DB, read_csv, read_pfls
+from conftest import FIX, REF, TOL_REF_DB, read_csv, read_pfls
 
 
 def _matlab_rows():
@@ -53,6 +53,6 @@ def test_three_way_core_cases(capsys):
             worst["py_cpp"] = max(worst["py_cpp"], abs(p - e["A_db"]))
     with capsys.disabled():
         print(f"\nthree-way on {n_ok} successful cases: " + ", ".join(f"{k} {v:.3g} dB" for k, v in worst.items()))
-    assert worst["py_cpp"] <= TOL_LOSS_DB
+    assert worst["py_cpp"] <= TOL_REF_DB      # vs. the stored C++ outputs
     assert worst["py_matlab"] <= 1e-9
     assert worst["cpp_matlab"] <= 1e-9
