@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "python_itm"
+version = "0.0.1"
+description = "Pure-Python port of the NTIA/ITS Irregular Terrain Model (ITM, Longley-Rice) v1.4"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+license = { text = "Public domain (U.S. Government work, NTIA/ITS); see README" }
+
+[project.optional-dependencies]
+terrain = ["pyproj>=3.6", "tifffile>=2023.1"]
+test = ["pytest>=7"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+python_itm = ["data/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "slow: long runs (the full S3 fuzz); run with -m slow",
+    "online: needs network access; run with -m online",
+    "matlab: needs fixtures from stage S0b (MATLAB exports)",
+]

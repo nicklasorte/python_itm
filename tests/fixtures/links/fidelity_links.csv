@@ -1,0 +1,4 @@
+# Stage S0b, RT-01: Nick fills in the five links that matlab_itm README.md:509-510 names
+# (3DEP, 110 km multi-tile, coastal sea-rule path, Mount Washington, Alps on Copernicus).
+# Their coordinates aren't recorded in matlab_itm.
+name,tx_lat,tx_lon,tx_h_m,rx_lat,rx_lon,rx_h_m,f_mhz,terrain_source
