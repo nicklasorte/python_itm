@@ -1,0 +1,36 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"     # weekly: full fuzz, online tests, NTIA source check
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Clone NTIA/itm at the pinned commit
+        run: |
+          git clone https://github.com/NTIA/itm ../ntia_itm
+          git -C ../ntia_itm checkout 62168e6
+      - name: Build the C++ oracle
+        run: bash tests/oracle/build.sh ../ntia_itm
+      - name: Install
+        run: pip install -e ".[test]"
+      - name: Tests
+        run: pytest -m "not slow and not online and not matlab"
+      - name: Full fuzz and online tests (weekly)
+        if: github.event_name == 'schedule'
+        run: pytest -m "slow or online"
+      - name: NTIA source unchanged since the pin (weekly, informational)
+        if: github.event_name == 'schedule'
+        continue-on-error: true
+        run: |
+          git -C ../ntia_itm fetch origin
+          git -C ../ntia_itm diff --stat 62168e6 origin/HEAD -- src include
+          test -z "$(git -C ../ntia_itm diff 62168e6 origin/HEAD -- src include)"

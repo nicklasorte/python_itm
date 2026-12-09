@@ -11,8 +11,8 @@ NTIA's own entry points are in python_itm.p2p and python_itm.area
 
 from .area import area
 from .errors import ItmError
-from .p2p import p2p
+from .p2p import make_pfl, p2p
 from .validity import ItmCaution
 
 __version__ = "0.0.1"
-__all__ = ["p2p", "area", "ItmError", "ItmCaution"]
+__all__ = ["p2p", "area", "make_pfl", "ItmError", "ItmCaution"]

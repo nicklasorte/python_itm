@@ -155,6 +155,26 @@ def itm_p2p_cr(*args) -> ItmResult:
     return itm_p2p_cr_ex(*args)
 
 
+def make_pfl(elevations_m, spacing_m) -> list:
+    """Build an ITM PFL profile from evenly spaced terrain elevations.
+
+    Args:
+        elevations_m: terrain elevations in meters, from the TX end to the RX
+            end, evenly spaced, including both end points (at least 2).
+        spacing_m: distance between neighboring points, meters.
+
+    Returns:
+        [np, spacing_m, z_0, ..., z_np], where np = len(elevations_m) - 1 is
+        the number of intervals. The path length is np * spacing_m.
+    """
+    z = [float(v) for v in elevations_m]
+    if len(z) < 2:
+        raise ItmError("python:BadProfile", "a profile needs at least 2 elevations")
+    if not spacing_m > 0:
+        raise ItmError("python:BadProfile", "spacing_m must be greater than 0")
+    return [float(len(z) - 1), float(spacing_m)] + z
+
+
 def p2p(h_tx_m, h_rx_m, pfl, f_mhz, reliability, *, confidence=50.0, location=50.0, climate=5, N_0=301.0,
         polarization=1, epsilon=25.0, sigma=0.02, mdvar=13, validity="error", return_info=False):
     """Basic transmission loss for one terrain profile, for arrays of percentages.
