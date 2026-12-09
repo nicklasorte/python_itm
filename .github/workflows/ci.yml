@@ -35,7 +35,7 @@ jobs:
           objdump -T $(python -c "import math; print(math.__file__)" 2>/dev/null) 2>/dev/null | grep -E " (exp|log|log10|pow)\b" || echo "math is built in to the interpreter"
           objdump -T $(readlink -f $(which python)) | grep -E " (exp|log|log10|pow)\b" | head
       - name: Tests (under a virtual display, so the self-test window test runs)
-        run: xvfb-run -a pytest -m "not slow and not online"
+        run: xvfb-run -a pytest -rs -m "not slow and not online"
       - name: Self-test, as a user would run it
         run: python -m python_itm selftest --offline
       - name: Full fuzz and online tests (weekly)
