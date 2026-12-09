@@ -49,6 +49,8 @@ def test_cli_csv_and_errors():
     r = cli("area", "--h-tx", "30", "--h-rx", "10", "--d-km", "50", "--delta-h", "90", "--f", "2700",
             "--rel", "50", "--csv")
     assert r.returncode == 0 and r.stdout.splitlines()[0] == "reliability,confidence,loss_db"
+    rel, conf, loss = r.stdout.splitlines()[1].split(",")
+    assert (float(rel), float(conf)) == (50.0, 50.0) and float(loss) > 0   # plain numbers, no numpy repr
 
 
 def test_cli_lookup():

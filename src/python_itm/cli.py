@@ -121,7 +121,7 @@ def main(argv=None) -> int:
     if a.csv:
         print("reliability,confidence,loss_db")
         for r, v in zip(np.ravel(rel), loss):
-            print(f"{r!r},{a.conf!r},{v!r}")
+            print(f"{float(r)!r},{float(a.conf)!r},{v!r}")
         return 0
     out = {"loss_db": loss, "reliability": [float(v) for v in rel], "confidence": a.conf, "f_mhz": a.f,
            "mode": int(info["mode"]), "free_space_db": float(info["intermediate"].A_fs__db),
