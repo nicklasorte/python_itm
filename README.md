@@ -210,11 +210,11 @@ rest of the package by pointing Claude at this repository.
 | Stage | What it builds | Status | Commit |
 | --- | --- | --- | --- |
 | S0 | Scaffold, reference data, C++ oracle, failing tests | Done: oracle reproduces all 4 reference files exactly | `099eb20` |
-| S0b | MATLAB exports (run on Nick's Mac, MATLAB R2025b, matlab_itm `a59880a`) | Done except the five fidelity links, which still need coordinates | `S0B_COMMIT` |
+| S0b | MATLAB exports (run on Nick's Mac, MATLAB R2025b, matlab_itm `a59880a`) | Done except the five fidelity links, which still need coordinates | `f44a930` |
 | S1 | Point-to-point core | Done: 855/855 | `17960ef` |
 | S2 | Area mode | Done: 2,143/2,143 | `cfead84` |
 | S3 | Fuzz against the C++ | Done: 120,000/120,000 | `2247399` |
-| S4 | Vectorized reliability and confidence | Done: matches the scalar port and MATLAB (1,050 grid points) | `S0B_COMMIT` |
+| S4 | Vectorized reliability and confidence | Done: matches the scalar port and MATLAB (1,050 grid points) | `f44a930` |
 | S5 | Radio climate and N₀ lookups | Done: 309/309 | `593326c` |
 | S6 | Geodesic profile and terrain | Not started | |
 | S7 | Automatic path loss | Not started | |
