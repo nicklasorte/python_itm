@@ -34,11 +34,11 @@ One definition, used everywhere in this plan (RT-11):
 | Loss (`A_db`, `A_ref`, `A_fs`), Python vs. C++ or MATLAB core | \|Δ\| ≤ 1 × 10⁻⁹ dB, absolute |
 | Intermediate values (Δh, horizon distances and angles, effective heights, `N_s`) | \|Δ\| ≤ 1 × 10⁻⁹ × max(1, \|expected\|) |
 | Return code, warning bits, propagation mode, radio climate | Exactly equal |
-| Sea-level refractivity N₀ | \|Δ\| ≤ 1 × 10⁻¹² N-units |
+| Sea-level refractivity N₀ | \|Δ\| ≤ 1 × 10⁻⁸ N-units vs. `itu_lookup_expected.csv` (changed from 10⁻¹² in S5: the file stores 12 decimals from the WInnForum code, and the largest difference is 3.3 × 10⁻¹⁰; matlab_itm uses 10⁻⁸, `tests/test_itm_geo_rev1.m`:52) |
 | Profile point coordinates | \|Δ\| ≤ 1 × 10⁻⁹ degrees |
 | Terrain elevation | \|Δ\| ≤ 1 × 10⁻⁵ m |
 | End-to-end loss with terrain, Python vs. MATLAB | \|Δ\| ≤ 1 × 10⁻⁶ dB |
-| NTIA's published `A__db` values (2 decimals) | \|Δ\| ≤ 0.005 dB |
+| NTIA's published `A__db` values | \|Δ\| ≤ half the last printed digit: 0.005 dB for `p2p.csv` (2 decimals), 0.05 dB for `area.csv` (1 decimal; corrected in S0) |
 
 Exact matches with the C++ are required on x86-64 Linux (glibc), where the
 references were made. On macOS, Windows, and ARM, the tolerances above
@@ -113,7 +113,7 @@ same inputs. Each pair is checked directly, not only through the third.
 | C++ vs. MATLAB | 740 + 74 + 41 point-to-point and 2,143 area reference cases | Claimed 4 × 10⁻¹³ dB on the 740 random cases (matlab_itm `README.md`:10); asserted 1 × 10⁻⁹ dB on all cases (`tests/test_itm_p2p_rev1.m`, `tests/test_itm_area_rev1.m`:42). S0b measures the actual largest difference on all cases (RT-07). | matlab_itm tests on Nick's Mac; S0b |
 | C++ vs. Python | The same cases, NTIA's 10 published cases, and 120,000 fuzzed cases | [Tolerances](#tolerances); same return code, warnings, and mode | S1, S2, S3 |
 | MATLAB vs. Python, core | The same reference cases, run through `itm_p2p_rev1` and `itm_area_rev1` with arrays of reliability and confidence | 1 × 10⁻⁹ dB | S4 |
-| MATLAB vs. Python, end to end | Lookups on 309 points; the five fidelity links, the README example, and 250 transmitters around one receiver, on the same terrain tiles, reliabilities 0.1 to 99.9 % | Climate exact; N₀ 1 × 10⁻¹² N-units; loss 1 × 10⁻⁶ dB | S5, S7 |
+| MATLAB vs. Python, end to end | Lookups on 309 points; the five fidelity links, the README example, and 250 transmitters around one receiver, on the same terrain tiles, reliabilities 0.1 to 99.9 % | Climate exact; N₀ 1 × 10⁻⁸ N-units; loss 1 × 10⁻⁶ dB | S5, S7 |
 
 All MATLAB outputs come from one gated stage, [S0b](#s0b-matlab-exports-gated-run-by-nick),
 because a builder without MATLAB can't make them (RT-02).
@@ -381,7 +381,8 @@ A person with MATLAB R2025b runs this stage; Claude can't (RT-02).
 - **Output**: `area.py`, with the matlab_itm `itm_area_rev1` defaults
   (mdvar 3, random siting).
 - **Check**: `pytest tests/test_area_reference.py` passes: the 2,143 rows as
-  in S1, and NTIA's 5 rows against the oracle and to ±0.005 dB.
+  in S1, and NTIA's 5 rows against the oracle and to ±0.05 dB (`area.csv`
+  prints one decimal).
 
 ### S3: Fuzz against the C++
 
@@ -421,7 +422,7 @@ A person with MATLAB R2025b runs this stage; Claude can't (RT-02).
   and `lookups.py` downloads the files on first use from the ITU URLs in
   that file, checks the hashes, and caches them (RT-12).
 - **Check**: `pytest tests/test_lookups.py` reproduces all 309 rows of
-  `itu_lookup_expected.csv`: climate exactly, N₀ within 1 × 10⁻¹² N-units.
+  `itu_lookup_expected.csv`: climate exactly, N₀ within 1 × 10⁻⁸ N-units.
   The test uses a cached copy so it runs offline after the first download.
 
 ### S6: Geodesic profile and terrain

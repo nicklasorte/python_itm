@@ -16,7 +16,11 @@ def test_lookups_match_309_reference_points():
     n0 = lookups.surface_refractivity(lat, lon)
     for k, r in enumerate(rows):
         assert int(clim[k]) == int(r["climate"]), f"row {k} ({r['lat']}, {r['lon']}): climate {clim[k]}"
-        assert abs(n0[k] - r["N_0"]) <= 1e-12, f"row {k}: N_0 {n0[k]!r} vs {r['N_0']!r}"
+        # The reference stores N_0 to 12 decimals from the WInnForum code, whose
+        # bilinear sum differs in the last bits: the largest difference is
+        # 3.3e-10 N-units (9e-13 relative). matlab_itm tests this file to 1e-8
+        # (tests/test_itm_geo_rev1.m:52); so does this test (PLAN.md, S5).
+        assert abs(n0[k] - r["N_0"]) <= 1e-8, f"row {k}: N_0 {n0[k]!r} vs {r['N_0']!r}"
 
 
 def test_map_files_are_hash_checked():
