@@ -6,21 +6,45 @@ terrain, radio climate, and refractivity. The model matches NTIA's C++ bit
 for bit on every reference and fuzz case (see [Verification](#verification)).
 It's pure Python, so it runs anywhere, including inside Claude's own sandbox.
 
-**Status:** stages S0 to S9 are built and verified. The independent
-review's 11 findings are fixed. A tagged release waits for Nick's approval. See [Stage status](#stage-status).
+## Quickstart
+
+1. Install (Python 3.10 or later; every dependency is a prebuilt wheel):
+
+   ```bash
+   pip install "git+https://github.com/nicklasorte/python_itm"
+   ```
+
+1. Compute path loss between two locations. Terrain, radio climate, and
+   refractivity are automatic:
+
+   ```python
+   import python_itm
+
+   tx = [38.8895, -77.0353, 30]     # [latitude, longitude, antenna height above ground (m)]
+   rx = [39.0458, -76.6413, 10]
+   python_itm.pathloss(tx, rx, 2700, [1, 10, 50, 90, 99])   # MHz, % of time
+   # -> 178.61 181.90 184.56 186.89 188.79 dB
+   ```
+
+   Or from a terminal:
+
+   ```bash
+   python -m python_itm pathloss --tx 38.8895,-77.0353,30 --rx 39.0458,-76.6413,10 --f 2700 --rel 50
+   ```
+
+1. Or ask Claude: point it at this repository and ask for a path loss.
+   [CLAUDE.md](CLAUDE.md) tells it how.
+
+The first `pathloss` call downloads the terrain tiles it needs (about 45 MB
+per 1° × 1° tile, cached in `~/.python_itm`). The ITU climate and
+refractivity maps ship with the package, so `p2p`, `area`, and the lookups
+work offline.
+
+**Status:** stages S0 to S9 are built and verified, and the independent
+review's 11 findings are fixed. A tagged release waits for Nick's approval.
+See [Stage status](#stage-status).
 
 ## Use it
-
-### Install
-
-```bash
-pip install "python_itm[terrain] @ git+https://github.com/nicklasorte/python_itm"
-```
-
-Python 3.10 or later. The core needs only numpy. The `terrain` extra
-(pyproj, tifffile, imagecodecs; all wheels, no GDAL) is needed for
-`pathloss`, which downloads terrain tiles. Without it, `p2p`, `area`, and
-the lookups still work.
 
 ### Choose the function
 
@@ -121,8 +145,9 @@ mountains, and 700 m for rugged mountains (NTIA Report 82-100).
 
 `p2p` and `area` default to climate 5 (continental temperate) and N₀ = 301
 N-units (`pathloss` looks them up itself). To use the ITU-R values for a
-location, look them up and pass them. The first lookup downloads two small ITU files (about 0.8 MB) and
-caches them in `~/.python_itm/itu_maps`.
+location, look them up and pass them. The two ITU map files ship with the
+package ([src/python_itm/data](src/python_itm/data/SOURCES.md)), checked
+by SHA-256 when they load.
 
 ```python
 >>> from python_itm import lookups
@@ -257,6 +282,9 @@ Run on x86-64 Linux, Python 3.13, numpy 2.5.3:
 | 2,143 area reference cases | 1,980 bit-exact; 163 raise the matching error code |
 | 100,000 + 20,000 fuzzed cases against the compiled C++ | All match; every successful point-to-point loss is bit-exact |
 | NTIA's published `p2p.csv` and `area.csv` | Within half the last printed digit |
+| NTIA's command-line examples (6 runs, including two tables) | Within half the last printed digit on loss and every intermediate value; exact against the compiled C++ |
+| NTIA's CR entry points, 20,000 fuzzed cases | All exact, error codes included |
+| `p2p()` arrays and 251 real 3DEP profiles vs. the C++ CR call | All exact |
 | ITU-R climate and N₀ at 309 points | Climate exact; N₀ within 3.3 × 10⁻¹⁰ N-units |
 | Terrain profiles vs. matlab_itm (251 links, same tiles by SHA-256) | Same points to 2 × 10⁻¹² degrees; elevations within two float32 ulps |
 | Model on matlab_itm's own profiles (251 links) | Within 5.7 × 10⁻¹⁴ dB |
@@ -264,8 +292,7 @@ Run on x86-64 Linux, Python 3.13, numpy 2.5.3:
 | Three-way, all 2,821 successful reference cases | Python vs. C++ 0 dB; Python vs. MATLAB and C++ vs. MATLAB 1.8 × 10⁻¹² dB; MATLAB errors on exactly the 177 C++ error cases |
 
 To rerun: `bash tests/oracle/build.sh ../ntia_itm && pytest`. The full
-fuzz is `pytest -m slow`; tests marked `online` download terrain tiles. The
-offline tests read the ITU maps from `../matlab_itm/data`. To print the
+fuzz is `pytest -m slow`; tests marked `online` download terrain tiles. To print the
 three-way table, run `python -m python_itm.parity` (add `--online` for the
 end-to-end rows) from a clone.
 

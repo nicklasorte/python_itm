@@ -9,12 +9,12 @@ says how to **build** the rest of it; the build plan is in `PLAN.md`.
 
 ### Set up
 
-1. If this repository is cloned, run `pip install -e ".[terrain]"` in it.
-   Otherwise run
-   `pip install "python_itm[terrain] @ git+https://github.com/nicklasorte/python_itm"`.
-1. `import python_itm`. The core needs only numpy; `pathloss` needs the
-   `terrain` extra and network access to the USGS and Copernicus buckets on
-   Amazon S3 (tiles are cached in `~/.python_itm` after the first run).
+1. If this repository is cloned, run `pip install -e .` in it. Otherwise
+   run `pip install "git+https://github.com/nicklasorte/python_itm"`.
+1. `import python_itm`. The ITU climate and refractivity maps ship with the
+   package. `pathloss` also needs network access to the USGS and Copernicus
+   buckets on Amazon S3 the first time it reads an area (tiles are cached in
+   `~/.python_itm`).
 
 ### Pick the call
 

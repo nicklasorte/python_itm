@@ -26,7 +26,7 @@ def _geod():
             import pyproj
         except ImportError as e:  # pragma: no cover
             raise ItmError("python:MissingDependency",
-                           'automatic terrain needs pyproj: pip install "python_itm[terrain]"') from e
+                           'automatic terrain needs pyproj: pip install pyproj') from e
         _GEOD = pyproj.Geod(ellps="WGS84")
     return _GEOD
 

@@ -13,7 +13,7 @@ MATLAB_ITM_CACHE) or itu_p2001 (~/.itu_p2001 or ITU_P2001_CACHE) are read in
 place. Set PYTHON_ITM_OFFLINE=1 to forbid downloads. Decoded tiles are kept
 as .npy files beside the cache and in memory (PYTHON_ITM_TILE_CACHE_GB, 2 GB).
 
-Needs: pip install "python_itm[terrain]" (pyproj, tifffile, imagecodecs).
+Needs pyproj, tifffile, and imagecodecs (installed with python_itm).
 """
 
 from __future__ import annotations
@@ -209,7 +209,7 @@ def read_tile(path) -> Tile:
         import tifffile
     except ImportError as e:  # pragma: no cover
         raise ItmError("python:MissingDependency",
-                       'automatic terrain needs tifffile and imagecodecs: pip install "python_itm[terrain]"') from e
+                       'automatic terrain needs tifffile and imagecodecs: pip install tifffile imagecodecs') from e
     path = Path(path)
     try:
         with tifffile.TiffFile(path) as tf:

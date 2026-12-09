@@ -3,12 +3,13 @@
 Ports of matlab_itm itm_radio_climate_rev1, itm_surface_refractivity_rev1,
 and private/itm_maps.m. The rules follow the WInnForum CBRS reference model.
 
-The two ITU map files are found in this order:
+The two ITU map files ship with the package (python_itm/data/). They're
+found in this order:
 1. The folder in the PYTHON_ITM_MAPS_DIR environment variable.
-2. The package's data/ folder (empty unless ITU redistribution is confirmed).
+2. The package's data/ folder.
 3. <cache>/itu_maps, where <cache> is PYTHON_ITM_CACHE or ~/.python_itm.
 4. A download of the ITU supplement ZIPs into that cache, unless
-   PYTHON_ITM_OFFLINE=1.
+   PYTHON_ITM_OFFLINE=1 (only if the packaged copies are missing).
 Every file is checked against its SHA-256 before use.
 """
 

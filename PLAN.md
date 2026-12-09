@@ -416,11 +416,9 @@ A person with MATLAB R2025b runs this stage; Claude can't (RT-02).
   `matlab_itm/data/SOURCES.md`); `itm_radio_climate_rev1.m`,
   `itm_surface_refractivity_rev1.m`, `private/itm_maps.m`.
 - **Output**: `lookups.py`, with a hash check when the maps load.
-- **Decision first**: ITU's terms on redistributing the map files outside
-  an organization aren't settled (`matlab_itm/data/SOURCES.md`). Until a
-  person confirms they can ship in a public package, `data/` stays empty,
-  and `lookups.py` downloads the files on first use from the ITU URLs in
-  that file, checks the hashes, and caches them (RT-12).
+- **Decision**: Nick decided on 2026-12-08 to ship the two map files in
+  `src/python_itm/data/` (SHA-256 checked at load). The ITU download remains
+  as a fallback if the packaged copies are missing.
 - **Check**: `pytest tests/test_lookups.py` reproduces all 309 rows of
   `itu_lookup_expected.csv`: climate exactly, N₀ within 1 × 10⁻⁸ N-units.
   The test uses a cached copy so it runs offline after the first download.

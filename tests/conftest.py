@@ -19,11 +19,7 @@ FIX = TESTS / "fixtures"
 sys.path.insert(0, str(REPO / "src"))
 sys.path.insert(0, str(TESTS))
 
-# Offline tests need the ITU maps: use matlab_itm's copy (CLAUDE.md has builders
-# clone it next to this repository) unless a maps folder is already set (RT-18).
-_MAPS = REPO.parent / "matlab_itm" / "data"
-if "PYTHON_ITM_MAPS_DIR" not in os.environ and (_MAPS / "TropoClim.txt").is_file() and (_MAPS / "N050.TXT").is_file():
-    os.environ["PYTHON_ITM_MAPS_DIR"] = str(_MAPS)
+# The ITU maps ship in src/python_itm/data, so offline tests need nothing else (RT-18).
 
 # PLAN.md "Tolerances". The references were made on x86-64 Linux, where the
 # port is bit-exact, so comparisons with the C++ require equality there (RT-19).

@@ -18,14 +18,10 @@ jobs:
         run: |
           git clone https://github.com/NTIA/itm ../ntia_itm
           git -C ../ntia_itm checkout 62168e6
-      - name: Clone matlab_itm at the pinned commit (ITU maps for the offline tests)
-        run: |
-          git clone https://github.com/nicklasorte/matlab_itm ../matlab_itm
-          git -C ../matlab_itm checkout a59880a
       - name: Build the C++ oracle
         run: bash tests/oracle/build.sh ../ntia_itm
       - name: Install
-        run: pip install -e ".[test,terrain]"
+        run: pip install -e ".[test]"
       - name: Tests
         run: pytest -m "not slow and not online"
       - name: Full fuzz and online tests (weekly)

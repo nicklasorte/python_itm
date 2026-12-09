@@ -13,12 +13,12 @@ without antenna gains or system losses.
 ## Install
 
 ```bash
-pip install "python_itm[terrain] @ git+https://github.com/nicklasorte/python_itm"
+pip install "git+https://github.com/nicklasorte/python_itm"
 ```
 
-The `terrain` extra (pyproj, tifffile, imagecodecs) is needed only for
-`pathloss`. Without network access to the USGS and Copernicus buckets on
-Amazon S3 and to itu.int, use `p2p` or `area` with your own inputs.
+The ITU maps ship with the package. `pathloss` downloads terrain tiles from
+the USGS and Copernicus buckets on Amazon S3; without that access, use
+`p2p` or `area` with your own inputs.
 
 ## Pick the call
 

@@ -2,7 +2,7 @@
 
 ``pathloss(tx, rx, f_mhz, reliability)`` finds the terrain profile, the radio
 climate, and the surface refractivity for each link and runs ITM. Needs
-pip install "python_itm[terrain]".
+pip install python_itm (pyproj, tifffile, imagecodecs).
 """
 
 from __future__ import annotations
