@@ -44,6 +44,15 @@ Exact matches with the C++ are required on x86-64 Linux (glibc), where the
 references were made. On macOS, Windows, and ARM, the tolerances above
 apply, and the S3 fuzz reports the largest difference (RT-08).
 
+Corrected in S10 (2026-12-09): "x86-64 Linux" was too broad. The stored
+references reproduce exactly only with glibc 2.39 and g++ 13 (Ubuntu 24.04).
+On glibc 2.43 with g++ 15, libm and the compiled C++ each move some results
+by 1 ulp (about 10⁻¹⁴ dB), so CI that tracked `ubuntu-latest` failed on every
+push from S0 on. Comparisons with stored outputs are now exact only where a
+libm fingerprint matches the reference machine's
+(`tests/fixtures/libm_fingerprint.txt`), and 10⁻⁹ elsewhere; CI is pinned
+to `ubuntu-24.04`.
+
 ### Done means
 
 All of the following pass on a clean clone. Each item says how it runs;
@@ -278,7 +287,7 @@ README. The S3 fuzz uses finite inputs only (RT-10).
 
 ### CI
 
-GitHub Actions, on `ubuntu-latest` x86-64 (RT-12):
+GitHub Actions, on `ubuntu-24.04` x86-64 (RT-12; pinned in S10, see "Tolerances"):
 
 - On every push: build the oracle, then `pytest -m "not slow and not online"`.
 - Weekly: `pytest -m slow` (the full fuzz), `pytest -m online`, and a diff

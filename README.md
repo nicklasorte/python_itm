@@ -308,16 +308,18 @@ On a cloud Xeon (`python benchmarks/bench.py`, best of 5), per call:
 
 | Call | Before (`e71e408`) | Now |
 | --- | --- | --- |
-| `p2p` on a real 3DEP profile (median 833 points), one reliability | 0.44 ms | 0.25 ms |
+| `p2p` on a real 3DEP profile (median 833 points), one reliability | 0.44 ms | 0.28 ms |
 | NTIA's `itm_p2p_cr_ex` entry point, same profiles | 0.41 ms | 0.19 ms |
-| `p2p` with 1,000 reliabilities × 3 confidences | 0.84 ms | 0.43 ms |
-| `pathloss` Washington to Baltimore, tiles cached | 1.80 ms | 1.09 ms |
-| `pathloss` over 251 links, tiles cached | 3.21 ms | 0.90 ms |
+| `p2p` with 1,000 reliabilities × 3 confidences | 0.84 ms | 0.63 ms |
+| `pathloss` Washington to Baltimore, tiles cached | 1.80 ms | 1.20 ms |
+| `pathloss` over 251 links, tiles cached | 3.21 ms | 1.0 ms |
 
 The speedups vectorize the horizon search, the least-squares sums, the
 terrain-irregularity residuals, and tile grouping with numpy, using
 strictly sequential sums (`np.add.accumulate`) in the C++ order, so every
-result is unchanged: the whole suite still passes at tolerance 0. For
+result is unchanged: the whole suite still passes at tolerance 0. The
+transcendental functions stay in libm (`math`), because numpy's SIMD `log`
+and `exp` differ from libm in the last bit for some inputs. For
 reference, NTIA's compiled C++ through ctypes takes 0.12 ms on the same
 profiles.
 
@@ -358,7 +360,11 @@ published example (`p2p.csv`, row 1: 207.65 dB):
 
 ## Verification
 
-Run on x86-64 Linux, Python 3.13, numpy 2.5.3:
+Run on x86-64 Linux (glibc 2.39, g++ 13.3, the platform the references were
+made on), Python 3.13, numpy 2.5.3. CI repeats it on Ubuntu 24.04. On newer
+glibc and g++ (GitHub's `ubuntu-latest` in December 2026: glibc 2.43, g++ 15.2), libm and the compiled C++
+each move some results by 1 ulp, about 10⁻¹⁴ dB, so the tests compare with
+the stored outputs at 10⁻⁹ there:
 
 | Check | Result |
 | --- | --- |
@@ -416,7 +422,7 @@ rest of the package by pointing Claude at this repository.
 | S7 | Automatic path loss | Done, check re-registered (knife edge; see PLAN.md) | `27283a0` |
 | S8 | CLI and Claude skill | Done: 6/6, fresh install | `50494c5` |
 | S9 | Independent review | Done: ship with fixes; 11 findings (RT-13 to RT-23) fixed, see `reviews/red-team/2026-12-08-code.md` | `44e9cb4` |
-| S10 | Self-test, app, CLI, and DTED ports; speed | Done: self-test 12/12; DTED byte-identical to MATLAB; suite at tolerance 0; 1.7 to 3.6 times faster | `ed91cd1` |
+| S10 | Self-test, app, CLI, and DTED ports; speed; CI fixed | Done: self-test 12/12; DTED byte-identical to MATLAB; suite at tolerance 0; 1.3 to 3.2 times faster; CI green for the first time (pinned to Ubuntu 24.04) | `e7c80cd` |
 
 ## Credits and changes from NTIA's code
 

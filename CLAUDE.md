@@ -1,7 +1,8 @@
 # Rules for Claude in python_itm
 
 This repository is a pure-Python port of the NTIA/ITS ITM v1.4. It matches
-NTIA's C++ bit for bit on every reference and fuzz case. The first part of
+NTIA's C++ bit for bit on every reference and fuzz case (x86-64 Linux, glibc 2.39;
+newer libm versions differ by 1 ulp, about 10⁻¹⁴ dB). The first part of
 this file says how to **use** it to answer a question. The second part
 says how to **build** the rest of it; the build plan is in `PLAN.md`.
 
