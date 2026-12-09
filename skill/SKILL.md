@@ -20,6 +20,10 @@ The ITU maps ship with the package. `pathloss` downloads terrain tiles from
 the USGS and Copernicus buckets on Amazon S3; without that access, use
 `p2p` or `area` with your own inputs.
 
+To confirm the install works, run `python -m python_itm selftest` (add
+`--offline` without network access). Exit code 0 means every check passed
+or skipped.
+
 ## Pick the call
 
 | The person gives you | Call |

@@ -109,6 +109,10 @@ same order and shape. MATLAB code translates line for line:
 | `[z_m, info] = itm_terrain_elevation_rev1(lat, lon, ...)` | `z_m, info = python_itm.itm_terrain_elevation_rev1(...)` |
 | `climate = itm_radio_climate_rev1(lat, lon)`, `N_0 = itm_surface_refractivity_rev1(lat, lon)` | same names |
 | `summary = itm_setup_rev1(region=[...])` | `summary = python_itm.itm_setup_rev1(region=[...])` |
+| `[passed, results] = itm_selftest_rev1(network=false)` | `passed, results = python_itm.itm_selftest_rev1(network=False)` |
+| `itm_app_rev1("--selftest", "--offline")`, `itm_app_rev1()` | `python_itm.itm_app_rev1("--selftest", "--offline")`; `python_itm.itm_app_rev1()` opens a tkinter window |
+| `loss_db = itm_cli_rev1("38.89", "-77.04", "30", "39.05", "-76.64", "10", "2700", "1,50,99")` | same call, `python_itm.itm_cli_rev1(...)` |
+| `files = itm_dted_tiles_rev1(38, -78)` | `files = python_itm.itm_dted_tiles_rev1(38, -78)`: the same DTED level 2 bytes |
 
 ```python
 >>> import numpy as np
@@ -126,10 +130,11 @@ same order and shape. MATLAB code translates line for line:
 The language sets the only differences: a struct is a dict, a struct array
 or cell array is a list, MATLAB's table from `itm_setup_rev1` is a list of
 dicts, and errors raise `ItmError` instead of MATLAB error IDs. `info.lines`
-(a diagnostic) isn't provided. MATLAB-only tools (the compiled app, the
-self-test app, `itm_cli_rev1`, and the MathWorks Longley-Rice and DTED
-helpers) have no counterpart; use `python -m python_itm` for the command
-line. `tests/test_matlab_api.py` reads matlab_itm's `.m` files and fails if
+(a diagnostic) isn't provided. Three matlab_itm functions exist only for
+MATLAB itself and have no counterpart: `build_itm_app_rev1` (compiles the
+MATLAB Runtime app; `pip install` replaces it), `itm_matlab_lr_rev1` (calls
+the Antenna Toolbox `longley-rice` model), and `itm_matlab_terrain_rev1`
+(registers tiles with MATLAB `addCustomTerrain`). `tests/test_matlab_api.py` reads matlab_itm's `.m` files and fails if
 a name, input, or option drifts, and checks the outputs against MATLAB's.
 
 ### Point-to-point mode with your own profile
@@ -272,10 +277,49 @@ python -m python_itm pathloss --tx 38.8895,-77.0353,30 --rx 39.0458,-76.6413,10 
 python -m python_itm area --h-tx 30 --h-rx 10 --d-km 50 --delta-h 90 --f 2700 --rel 10 50 90 --csv
 python -m python_itm p2p --h-tx 30 --h-rx 10 --elevations z.csv --spacing 30 --f 2700 --rel 50
 python -m python_itm lookup --lat 38.8895 --lon -77.0353
+python -m python_itm selftest --offline
+python -m python_itm app
 ```
 
 Output is JSON (or CSV with `--csv`). An ITM error prints the message and
 exits with code 2.
+
+### Check an installation
+
+Run the self-test, the port of matlab_itm's `itm_selftest_rev1`, after you
+install. It runs the same 12 checks against reference files that ship with
+the package: NTIA's published example and table, NTIA's `p2p.csv`, 740
+random, 41 branch, and 2,143 area cases from the C++, reliability vectors,
+309 climate and N₀ points, input errors, and three terrain checks that
+download tiles (skipped with `--offline` or when the USGS server is
+unreachable).
+
+```bash
+python -m python_itm selftest
+```
+
+It prints one line per check and exits with code 0 when every check passes
+or skips, and 1 when any fails. `python -m python_itm app` opens the same
+checks in a window.
+
+### Speed
+
+On a cloud Xeon (`python benchmarks/bench.py`, best of 5), per call:
+
+| Call | Before (`e71e408`) | Now |
+| --- | --- | --- |
+| `p2p` on a real 3DEP profile (median 833 points), one reliability | 0.44 ms | 0.25 ms |
+| NTIA's `itm_p2p_cr_ex` entry point, same profiles | 0.41 ms | 0.19 ms |
+| `p2p` with 1,000 reliabilities × 3 confidences | 0.84 ms | 0.43 ms |
+| `pathloss` Washington to Baltimore, tiles cached | 1.80 ms | 1.09 ms |
+| `pathloss` over 251 links, tiles cached | 3.21 ms | 0.90 ms |
+
+The speedups vectorize the horizon search, the least-squares sums, the
+terrain-irregularity residuals, and tile grouping with numpy, using
+strictly sequential sums (`np.add.accumulate`) in the C++ order, so every
+result is unchanged: the whole suite still passes at tolerance 0. For
+reference, NTIA's compiled C++ through ctypes takes 0.12 ms on the same
+profiles.
 
 ### Claude skill
 
@@ -329,6 +373,8 @@ Run on x86-64 Linux, Python 3.13, numpy 2.5.3:
 | Terrain profiles vs. matlab_itm (251 links, same tiles by SHA-256) | Same points to 2 × 10⁻¹² degrees; elevations within two float32 ulps |
 | Model on matlab_itm's own profiles (251 links) | Within 5.7 × 10⁻¹⁴ dB |
 | `pathloss` end to end vs. matlab_itm (251 links) | 233 within 10⁻⁵ dB; 18 on the [truncation knife edge](#known-sensitivity-itms-truncation-knife-edge), worst 0.048 dB; README example exact |
+| Self-test (`python -m python_itm selftest`) | 12/12 pass |
+| `itm_dted_tiles_rev1(38, -78)` vs. matlab_itm | Byte-identical file (SHA-256) |
 | Three-way, all 2,821 successful reference cases | Python vs. C++ 0 dB; Python vs. MATLAB and C++ vs. MATLAB 1.8 × 10⁻¹² dB; MATLAB errors on exactly the 177 C++ error cases |
 
 To rerun: `bash tests/oracle/build.sh ../ntia_itm && pytest`. The full
@@ -370,6 +416,7 @@ rest of the package by pointing Claude at this repository.
 | S7 | Automatic path loss | Done, check re-registered (knife edge; see PLAN.md) | `27283a0` |
 | S8 | CLI and Claude skill | Done: 6/6, fresh install | `50494c5` |
 | S9 | Independent review | Done: ship with fixes; 11 findings (RT-13 to RT-23) fixed, see `reviews/red-team/2026-12-08-code.md` | `44e9cb4` |
+| S10 | Self-test, app, CLI, and DTED ports; speed | Done: self-test 12/12; DTED byte-identical to MATLAB; suite at tolerance 0; 1.7 to 3.6 times faster | `ed91cd1` |
 
 ## Credits and changes from NTIA's code
 

@@ -22,8 +22,10 @@ jobs:
         run: bash tests/oracle/build.sh ../ntia_itm
       - name: Install
         run: pip install -e ".[test]"
-      - name: Tests
-        run: pytest -m "not slow and not online"
+      - name: Tests (under a virtual display, so the self-test window test runs)
+        run: xvfb-run -a pytest -m "not slow and not online"
+      - name: Self-test, as a user would run it
+        run: python -m python_itm selftest --offline
       - name: Full fuzz and online tests (weekly)
         if: github.event_name == 'schedule'
         run: pytest -m "slow or online"
