@@ -21,9 +21,9 @@ jobs:
       - name: Build the C++ oracle
         run: bash tests/oracle/build.sh ../ntia_itm
       - name: Install
-        run: pip install -e ".[test]"
+        run: pip install -e ".[test,terrain]"
       - name: Tests
-        run: pytest -m "not slow and not online and not matlab"
+        run: pytest -m "not slow and not online"
       - name: Full fuzz and online tests (weekly)
         if: github.event_name == 'schedule'
         run: pytest -m "slow or online"

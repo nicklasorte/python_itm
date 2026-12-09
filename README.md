@@ -1,42 +1,74 @@
 # python_itm
 
 A pure-Python port of the NTIA/ITS Irregular Terrain Model (ITM,
-Longley-Rice) version 1.4, point-to-point and area mode. It matches NTIA's
-C++ bit for bit on every reference and fuzz case run so far (see
-[Verification](#verification)). It needs only Python and numpy, so it runs
-anywhere, including inside Claude's own sandbox.
+Longley-Rice) version 1.4, point-to-point and area mode, with automatic
+terrain, radio climate, and refractivity. The model matches NTIA's C++ bit
+for bit on every reference and fuzz case (see [Verification](#verification)).
+It's pure Python, so it runs anywhere, including inside Claude's own sandbox.
 
-**Status:** the model (point-to-point and area mode), arrays of
-reliability and confidence, and the ITU climate and refractivity lookups
-are built and verified (stages S0 to S5). Automatic terrain from latitude
-and longitude (S6 and S7) isn't built yet: you supply the terrain profile.
-See [Stage status](#stage-status).
+**Status:** stages S0 to S8 are built and verified; S9 (independent review)
+is the last check before a release. See [Stage status](#stage-status).
 
 ## Use it
 
 ### Install
 
 ```bash
-pip install "git+https://github.com/nicklasorte/python_itm"
+pip install "python_itm[terrain] @ git+https://github.com/nicklasorte/python_itm"
 ```
 
-Python 3.10 or later; the only dependency is numpy.
+Python 3.10 or later. The core needs only numpy. The `terrain` extra
+(pyproj, tifffile, imagecodecs; all wheels, no GDAL) is needed for
+`pathloss`, which downloads terrain tiles. Without it, `p2p`, `area`, and
+the lookups still work.
 
 ### Choose the function
 
 | You have | Call | Returns |
 | --- | --- | --- |
+| Two locations (latitude, longitude, antenna height) | `python_itm.pathloss([lat, lon, h_m], [lat, lon, h_m], f_mhz, reliability)` | Loss in dB |
 | A terrain profile between the two antennas | `python_itm.p2p(h_tx_m, h_rx_m, pfl, f_mhz, reliability)` | Loss in dB |
 | Only a distance and a terrain type (no profile) | `python_itm.area(h_tx_m, h_rx_m, d_km, delta_h_m, f_mhz, reliability)` | Loss in dB |
 | Evenly spaced elevations, not yet in PFL format | `python_itm.make_pfl(elevations_m, spacing_m)` | A PFL list for `p2p` |
 | Latitude and longitude, need climate and N₀ | `python_itm.lookups.radio_climate(lat, lon)`, `python_itm.lookups.surface_refractivity(lat, lon)` | Climate code, N-units |
-| Two latitudes and longitudes, no profile | Not built yet (S7). Get a profile from your own terrain data, or use `area`. | — |
+| Many transmitters to one receiver (SEADLib replacement) | `python_itm.mechanism.itm_p2p_mechanism(bs, sim_pt, reliability, confidence, f_mhz, pol)` | Loss, mode codes, elevation angles |
 | NTIA's exact C entry points | `python_itm.p2p.itm_p2p_tls_ex`, `itm_p2p_cr_ex`; `python_itm.area.itm_area_tls_ex`, `itm_area_cr_ex` | `ItmResult` |
 
 All losses are **basic transmission loss** in dB: path loss between
 isotropic antennas, without antenna gains or cable losses.
 
-### Point-to-point mode
+### Path loss between two locations
+
+`pathloss` finds the terrain profile along the WGS84 geodesic (30 m
+spacing, USGS 3DEP 1 arc-second, with Copernicus GLO-30 and GLO-90 outside
+the U.S.), the ITU-R P.617 radio climate and ITU-R P.452 N₀ at the path
+midpoint, and runs ITM. Tiles download once (about 45 MB per 1° × 1° tile)
+into `~/.python_itm/terrain`; tiles already downloaded by matlab_itm or
+itu_p2001 are read in place.
+
+```python
+>>> import python_itm
+>>> tx = [38.8895, -77.0353, 30]       # [lat (deg), lon (deg), height above ground (m)]
+>>> rx = [39.0458, -76.6413, 10]
+>>> loss, info = python_itm.pathloss(tx, rx, 2700, [1, 10, 50, 90, 99], return_info=True)
+>>> [round(float(v), 2) for v in loss]
+[178.61, 181.9, 184.56, 186.89, 188.79]
+>>> info["mode_name"], info["climate"], round(info["N_0"], 2), round(info["d_km"], 2)
+('Line of Sight', 6, 324.35, 38.3)
+>>> [round(a, 3) for a in info["elevation_deg"]]     # [TX, RX], degrees, positive up
+[0.064, 0.266]
+
+```
+
+These are the same numbers matlab_itm's README gives for this path. More
+`info` keys: `A_fs_db` (free-space loss), `mode` (1 line of sight, 2
+diffraction, 3 troposcatter), `mode_code` (ITM 1.2.2 codes: 0, 5, 6, 9,
+10), `warnings`, `midpoint_deg`, `pfl`, and `profile` (points, elevations,
+sources, and tiles). For N links, pass N-by-3 arrays; the result has one
+row per link. `climate_rule="endpoints"` uses the lower of the two terminal
+climates instead of the midpoint, as SEADLib did.
+
+### Point-to-point mode with your own profile
 
 A terrain profile (PFL) is a list: `[np, xi_m, z_0, z_1, ..., z_np]`, where
 `np` is the number of **intervals** (one less than the number of
@@ -88,8 +120,8 @@ mountains, and 700 m for rugged mountains (NTIA Report 82-100).
 ### Climate and refractivity
 
 `p2p` and `area` default to climate 5 (continental temperate) and N₀ = 301
-N-units. To use the ITU-R values for a location, look them up and pass
-them. The first lookup downloads two small ITU files (about 0.8 MB) and
+N-units (`pathloss` looks them up itself). To use the ITU-R values for a
+location, look them up and pass them. The first lookup downloads two small ITU files (about 0.8 MB) and
 caches them in `~/.python_itm/itu_maps`.
 
 ```python
@@ -103,7 +135,7 @@ caches them in `~/.python_itm/itu_maps`.
 
 ```
 
-For a path, matlab_itm uses the values at the path midpoint (and the lower
+For a path, `pathloss` uses the values at the path midpoint (and the lower
 of the two terminal climates if the midpoint is over sea, code 7).
 
 ### Inputs, units, and defaults
@@ -156,6 +188,37 @@ horizon-geometry flags stay in the warning bits only; decode them with
 `python_itm.constants.describe_warnings(bits)`. Pass `validity="off"` to
 reproduce NTIA's C++ exactly.
 
+### Command line
+
+```bash
+python -m python_itm pathloss --tx 38.8895,-77.0353,30 --rx 39.0458,-76.6413,10 --f 2700 --rel 1 50 99
+python -m python_itm area --h-tx 30 --h-rx 10 --d-km 50 --delta-h 90 --f 2700 --rel 10 50 90 --csv
+python -m python_itm p2p --h-tx 30 --h-rx 10 --elevations z.csv --spacing 30 --f 2700 --rel 50
+python -m python_itm lookup --lat 38.8895 --lon -77.0353
+```
+
+Output is JSON (or CSV with `--csv`). An ITM error prints the message and
+exits with code 2.
+
+### Claude skill
+
+[skill/SKILL.md](skill/SKILL.md) teaches Claude to install and use this
+package in any chat. Add it as a skill, or point Claude at this
+repository; [CLAUDE.md](CLAUDE.md) has the same rules.
+
+### Known sensitivity: ITM's truncation knife edge
+
+On paths where a terrain horizon is exactly a multiple of 10 profile
+intervals from a terminal, NTIA's algorithm divides `0.1 × d_hzn` by the
+spacing and truncates to an integer (`QuickPfl.cpp`,
+`LinearLeastSquaresFit.cpp`). The quotient is then an exact integer, and
+the last bit of the spacing decides which way it truncates. The loss can
+move by a few hundredths of a dB. This is in NTIA's C++ and in matlab_itm
+too. Against matlab_itm, 18 of 251 test links sit on this edge (worst
+0.048 dB) because pyproj's and MATLAB's geodesic distances differ by about
+10⁻¹¹; on the same profile, the two agree to 10⁻¹³ dB. Don't read terrain
+results to better than 0.1 dB.
+
 ### NTIA's entry points
 
 `itm_p2p_tls_ex`, `itm_p2p_cr_ex`, `itm_area_tls_ex`, and `itm_area_cr_ex`
@@ -183,10 +246,13 @@ Run on x86-64 Linux, Python 3.13, numpy 2.5.3:
 | 100,000 + 20,000 fuzzed cases against the compiled C++ | All match; every successful point-to-point loss is bit-exact |
 | NTIA's published `p2p.csv` and `area.csv` | Within half the last printed digit |
 | ITU-R climate and N₀ at 309 points | Climate exact; N₀ within 3.3 × 10⁻¹⁰ N-units |
+| Terrain profiles vs. matlab_itm (251 links, same tiles by SHA-256) | Same points to 2 × 10⁻¹² degrees; elevations within two float32 ulps |
+| Model on matlab_itm's own profiles (251 links) | Within 5.7 × 10⁻¹⁴ dB |
+| `pathloss` end to end vs. matlab_itm (251 links) | 233 within 10⁻⁵ dB; 18 on the [truncation knife edge](#known-sensitivity-itms-truncation-knife-edge), worst 0.048 dB; README example exact |
 | Three-way, all 2,821 successful reference cases | Python vs. C++ 0 dB; Python vs. MATLAB and C++ vs. MATLAB 1.8 × 10⁻¹² dB; MATLAB errors on exactly the 177 C++ error cases |
 
-To rerun: `bash tests/oracle/build.sh ../ntia_itm && pytest -m "not online"`.
-The full fuzz is `pytest -m slow`.
+To rerun: `bash tests/oracle/build.sh ../ntia_itm && pytest`. The full
+fuzz is `pytest -m slow`; tests marked `online` download terrain tiles.
 
 ## Build it with Claude
 
@@ -198,7 +264,7 @@ rest of the package by pointing Claude at this repository.
 1. Paste this prompt, with the next stage that isn't done:
 
    ```text
-   Read CLAUDE.md and PLAN.md in this repository, then do stage S6.
+   Read CLAUDE.md and PLAN.md in this repository, then do stage S9.
    ```
 
 1. When the stage's check passes, Claude commits and updates the table
@@ -216,9 +282,9 @@ rest of the package by pointing Claude at this repository.
 | S3 | Fuzz against the C++ | Done: 120,000/120,000 | `2247399` |
 | S4 | Vectorized reliability and confidence | Done: matches the scalar port and MATLAB (1,050 grid points) | `f44a930` |
 | S5 | Radio climate and N₀ lookups | Done: 309/309 | `593326c` |
-| S6 | Geodesic profile and terrain | Not started | |
-| S7 | Automatic path loss | Not started | |
-| S8 | CLI and Claude skill | Not started | |
+| S6 | Geodesic profile and terrain | Done: 6/6, profiles match MATLAB | `df53d98` |
+| S7 | Automatic path loss | Done, check re-registered (knife edge; see PLAN.md) | `27283a0` |
+| S8 | CLI and Claude skill | Done: 6/6, fresh install | `50494c5` |
 | S9 | Independent review | Not started | |
 
 ## Credits and changes from NTIA's code
@@ -235,3 +301,5 @@ Changes from the C++, besides the translation to Python:
   `"python:NonFiniteInput"`; the C++ doesn't check them.
 - A malformed profile raises `ItmError` with code `"python:BadProfile"`.
 - `p2p` and `area` add matlab_itm's validity checks and array inputs.
+- `pathloss` and `itm_p2p_mechanism` port matlab_itm's terrain, climate,
+  and refractivity handling; they aren't part of NTIA's code.
