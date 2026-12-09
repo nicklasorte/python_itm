@@ -92,6 +92,46 @@ sources, and tiles). For N links, pass N-by-3 arrays; the result has one
 row per link. `climate_rule="endpoints"` uses the lower of the two terminal
 climates instead of the midpoint, as SEADLib did.
 
+### Same functions as matlab_itm
+
+Every public matlab_itm function has a Python function with the same name,
+the same positional inputs, the same name-value options (as keyword
+arguments with the same names and defaults), and the same outputs in the
+same order and shape. MATLAB code translates line for line:
+
+| matlab_itm | python_itm |
+| --- | --- |
+| `[loss_db, info, elev_deg, mode_code] = itm_pathloss_rev1(tx, rx, f_mhz, reliability, ...)` | `loss_db, info, elev_deg, mode_code = python_itm.itm_pathloss_rev1(tx, rx, f_mhz, reliability, ...)` |
+| `[A_db, info] = itm_p2p_rev1(h_tx_m, h_rx_m, pfl, f_mhz, reliability, ...)` | `A_db, info = python_itm.itm_p2p_rev1(...)` |
+| `[A_db, info] = itm_area_rev1(h_tx_m, h_rx_m, d_km, delta_h_m, f_mhz, reliability, ...)` | `A_db, info = python_itm.itm_area_rev1(...)` |
+| `[dBloss, prop_mode, elev_deg, err_msg] = itm_p2p_mechanism_rev1(bs, sim_pt, reliability, confidence, FreqMHz, Tpol)` | `dBloss, prop_mode, elev_deg, err_msg = python_itm.itm_p2p_mechanism_rev1(...)` |
+| `[pfl, info] = itm_terrain_profile_rev1(lat1, lon1, lat2, lon2, ...)` | `pfl, info = python_itm.itm_terrain_profile_rev1(...)` |
+| `[z_m, info] = itm_terrain_elevation_rev1(lat, lon, ...)` | `z_m, info = python_itm.itm_terrain_elevation_rev1(...)` |
+| `climate = itm_radio_climate_rev1(lat, lon)`, `N_0 = itm_surface_refractivity_rev1(lat, lon)` | same names |
+| `summary = itm_setup_rev1(region=[...])` | `summary = python_itm.itm_setup_rev1(region=[...])` |
+
+```python
+>>> import numpy as np
+>>> import python_itm
+>>> pfl = [100, 100] + [0] * 101                  # matlab_itm's example: a 10 km flat path
+>>> A_db, info = python_itm.itm_p2p_rev1(30, 10, pfl, 2700, [1, 10, 50, 90, 99])
+>>> [round(float(v), 2) for v in A_db], info["mode_name"]
+([120.2, 120.57, 121.05, 121.41, 121.7], 'Line of Sight')
+>>> L, info = python_itm.itm_area_rev1(30, 10, np.arange(1, 201), 90, 2700, [10, 50, 90], tx_siting=1)
+>>> L.shape                                       # 200 distances by 3 reliabilities, as in MATLAB
+(200, 3)
+
+```
+
+The language sets the only differences: a struct is a dict, a struct array
+or cell array is a list, MATLAB's table from `itm_setup_rev1` is a list of
+dicts, and errors raise `ItmError` instead of MATLAB error IDs. `info.lines`
+(a diagnostic) isn't provided. MATLAB-only tools (the compiled app, the
+self-test app, `itm_cli_rev1`, and the MathWorks Longley-Rice and DTED
+helpers) have no counterpart; use `python -m python_itm` for the command
+line. `tests/test_matlab_api.py` reads matlab_itm's `.m` files and fails if
+a name, input, or option drifts, and checks the outputs against MATLAB's.
+
 ### Point-to-point mode with your own profile
 
 A terrain profile (PFL) is a list: `[np, xi_m, z_0, z_1, ..., z_np]`, where

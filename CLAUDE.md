@@ -23,6 +23,7 @@ says how to **build** the rest of it; the build plan is in `PLAN.md`.
 | Two locations: latitude, longitude, antenna height | `python_itm.pathloss([lat, lon, h_m], [lat, lon, h_m], f_mhz, reliability)`; terrain, climate, and N₀ are automatic |
 | A terrain profile, or evenly spaced elevations along the path | `python_itm.p2p(h_tx_m, h_rx_m, pfl, f_mhz, reliability)`; build `pfl` with `python_itm.make_pfl(elevations_m, spacing_m)` |
 | A distance and a terrain type, but no profile | `python_itm.area(h_tx_m, h_rx_m, d_km, delta_h_m, f_mhz, reliability)` |
+| Code or a request written for matlab_itm (`itm_pathloss_rev1`, `itm_p2p_rev1`, `itm_area_rev1`, ...) | The Python function of the same name: same inputs, options, and outputs (README, "Same functions as matlab_itm") |
 | Locations, but terrain can't be downloaded here | Say so. Offer area mode with a stated `delta_h_m`, or ask for a profile. |
 
 ### Rules

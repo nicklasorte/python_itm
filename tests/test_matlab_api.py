@@ -155,6 +155,43 @@ def test_elevation_and_setup_rev1(tmp_path):
 
     z, info = python_itm.itm_terrain_elevation_rev1(np.array([[38.9, 38.95]]), np.array([[-77.0, -77.05]]))
     assert z.shape == (1, 2) and set(info) == {"source_code", "source_names", "tiles"}
+    # MATLAB: lats floor(38.2):min(ceil(38.8)-1, 89) = 38:38; lons floor(-77.8):ceil(-77.2)-1 = -78:-78 -> one tile.
     summary = python_itm.itm_setup_rev1(region=[38.2, 38.8, -77.8, -77.2])
+    assert [(r["south_lat"], r["west_lon"]) for r in summary] == [(38, -78)]
+    # Across the meridian of tile -77: lons -78:-77 -> two tiles.
+    summary = python_itm.itm_setup_rev1(region=[38.2, 38.8, -77.8, -76.5])
     assert [(r["south_lat"], r["west_lon"]) for r in summary] == [(38, -78), (38, -77)]
     assert all(r["usgs3dep_file"].endswith(".tif") for r in summary)
+
+
+@pytest.mark.matlab
+def test_area_rev1_matches_matlab():
+    """itm_area_rev1 on all 2,143 area cases vs. MATLAB's itm_area_rev1 (S0b core_cases.csv): 1e-9 dB."""
+    import math as _m
+
+    import python_itm
+    from conftest import REF, read_csv
+
+    m = {}
+    for line in (FIX / "matlab" / "core_cases.csv").read_text().splitlines()[2:]:
+        s, k, a = line.split(",")
+        if s == "area":
+            m[int(k)] = float(a)
+    n = 0
+    for k, c in enumerate(read_csv(REF / "area_cases.csv")):
+        if _m.isnan(m[k]):
+            with pytest.raises(python_itm.ItmError):
+                python_itm.itm_area_rev1(c["h_tx"], c["h_rx"], c["d_km"], c["delta_h"], c["f"], c["time"],
+                                         tx_siting=c["tx_siting"], rx_siting=c["rx_siting"], confidence=c["situation"],
+                                         location=c["location"], climate=c["climate"], N_0=c["N_0"],
+                                         polarization=c["pol"], epsilon=c["eps"], sigma=c["sigma"], mdvar=c["mdvar"],
+                                         validity="off")
+            continue
+        A, _ = python_itm.itm_area_rev1(c["h_tx"], c["h_rx"], c["d_km"], c["delta_h"], c["f"], c["time"],
+                                        tx_siting=c["tx_siting"], rx_siting=c["rx_siting"], confidence=c["situation"],
+                                        location=c["location"], climate=c["climate"], N_0=c["N_0"],
+                                        polarization=c["pol"], epsilon=c["eps"], sigma=c["sigma"], mdvar=c["mdvar"],
+                                        validity="off")
+        assert abs(float(A) - m[k]) <= 1e-9, k
+        n += 1
+    assert n == 1980
